@@ -1,6 +1,6 @@
 # JsonLens
 
-JsonLens 是一款基于 .NET 10 WPF 与 Blazor Hybrid 架构开发的超现代、跨平台“思维导图式” JSON 可视化节点编辑器。
+JsonLens 是一款基于 .NET 10 WPF 与 Blazor Hybrid 架构开发“思维导图式” JSON 可视化节点编辑器。
 抛弃了传统的纯文本代码编辑与枯燥的表单属性填涂，JsonLens 将嵌套的 JSON 结构投射于无极画布之上，用户可以通过直观的点按、右键控制和拖拽操作来设计与维护复杂的数据结构。
 
 ## 主要特色功能
