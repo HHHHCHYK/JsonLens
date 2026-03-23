@@ -1,0 +1,507 @@
+@using JsonLens.Models
+@using JsonLens.Components
+@using System.Text.Json
+@inject JsonLens.Services.IFileService FileService
+@inject JsonLens.Services.IComponentLibraryService ComponentLibraryService
+@inject IJSRuntime JSRuntime
+
+<div class="app-container" @onclick="CloseContextMenu">
+    <div class="sidebar">
+        <div class="sidebar-header">JsonLens Components</div>
+        <ComponentLibrary OnInsertRequested="OnComponentInserted" @ref="_library" />
+    </div>
+    <div class="main-canvas" id="main-canvas">
+        <div class="global-toolbar" style="position: absolute; top: 10px; right: 20px; z-index: 100; display: flex; gap: 10px;">
+            <button class="btn" @onclick="CreateNewJson">📄 New JSON</button>
+            <button class="btn" @onclick="LoadJsonFile">📂 Open JSON</button>
+            <button class="btn" @onclick="SaveJsonFile">💾 Save JSON</button>
+            <button class="btn" @onclick="SaveAsComponent" title="Save the focused node (or root) to Library">📌 Save Component</button>
+        </div>
+        <div class="json-environment">
+            <CascadingValue Value="this">
+                <JsonNodeView Node="RootNode" />
+            </CascadingValue>
+        </div>
+    </div>
+
+    @if (IsContextMenuVisible && ContextMenuNode != null)
+    {
+        <div class="custom-context-menu" style="position: fixed; left: @(ContextMenuX)px; top: @(ContextMenuY)px; z-index: 1000; background: #2d2d30; border: 1px solid #3e3e42; box-shadow: 2px 2px 5px rgba(0,0,0,0.5); padding: 5px 0; border-radius: 4px; min-width: 150px;" @onclick:stopPropagation>
+            @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array)
+            {
+                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuToggleExpand" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">@(ContextMenuNode.IsExpanded ? "Collapse Node" : "Expand Node")</div>
+            }
+            <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuAddChild" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">New Child Node</div>
+            
+            @if (MultiSelectedNodes.Count > 1 && MultiSelectedNodes.Contains(ContextMenuNode))
+            {
+                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuCopy" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">Copy Selected (@MultiSelectedNodes.Count)</div>
+                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #f48771;" @onclick="ContextMenuBatchDelete" onmouseover="this.style.background='#8a2a2a'" onmouseout="this.style.background='transparent'">Delete Selected (@MultiSelectedNodes.Count)</div>
+            }
+            else
+            {
+                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuCopy" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">Copy Node</div>
+                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuPaste" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">Paste Here</div>
+                @if (ContextMenuNode.Parent != null)
+                {
+                    <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #f48771;" @onclick="ContextMenuDeleteNode" onmouseover="this.style.background='#8a2a2a'" onmouseout="this.style.background='transparent'">Delete Node</div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private JsonNodeModel RootNode = new JsonNodeModel 
+    { 
+        Key = "Root", 
+        Type = JsonNodeType.Object 
+    };
+
+    private ComponentLibrary? _library;
+    private string _lastSavedJson = "";
+    
+    public event Action? OnTreeChanged;
+    
+    public JsonNodeModel? SelectedNode { get; private set; }
+    public HashSet<JsonNodeModel> MultiSelectedNodes { get; private set; } = new();
+
+    // Context Menu State
+    public JsonNodeModel? ContextMenuNode { get; private set; }
+    public double ContextMenuX { get; private set; }
+    public double ContextMenuY { get; private set; }
+    public bool IsContextMenuVisible => ContextMenuNode != null;
+
+    [JSInvokable]
+    public void SetMultiSelection(string[] nodeIds)
+    {
+        MultiSelectedNodes.Clear();
+        SelectedNode = null;
+        
+        if (nodeIds.Length > 0)
+        {
+            var flat = FlattenTree(RootNode);
+            foreach (var node in flat)
+            {
+                if (nodeIds.Contains(node.Id))
+                {
+                    MultiSelectedNodes.Add(node);
+                }
+            }
+        }
+        StateHasChanged();
+    }
+
+    private List<JsonNodeModel> FlattenTree(JsonNodeModel root)
+    {
+        var list = new List<JsonNodeModel>();
+        void Traverse(JsonNodeModel n)
+        {
+            list.Add(n);
+            foreach (var c in n.Children) Traverse(c);
+        }
+        Traverse(RootNode);
+        return list;
+    }
+
+    public void SelectNode(JsonNodeModel node)
+    {
+        SelectedNode = node;
+    }
+
+    public void OpenContextMenu(JsonNodeModel node, double x, double y)
+    {
+        if (!MultiSelectedNodes.Contains(node))
+        {
+            MultiSelectedNodes.Clear();
+        }
+        SelectNode(node);
+        ContextMenuNode = node;
+        ContextMenuX = x;
+        ContextMenuY = y;
+        StateHasChanged();
+    }
+
+    public void CloseContextMenu()
+    {
+        if (ContextMenuNode != null)
+        {
+            ContextMenuNode = null;
+            StateHasChanged();
+        }
+    }
+
+    private void ContextMenuToggleExpand()
+    {
+        if (ContextMenuNode != null && (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array))
+        {
+            ContextMenuNode.IsExpanded = !ContextMenuNode.IsExpanded;
+            OnTreeChanged?.Invoke();
+        }
+        CloseContextMenu();
+    }
+
+    private void ContextMenuAddChild()
+    {
+        if (ContextMenuNode != null)
+        {
+            if (ContextMenuNode.Type != JsonNodeType.Object && ContextMenuNode.Type != JsonNodeType.Array)
+            {
+                ContextMenuNode.Type = JsonNodeType.Object;
+            }
+            var child = new JsonNodeModel 
+            { 
+                Key = ContextMenuNode.Type == JsonNodeType.Array ? "" : "newKey", 
+                Type = JsonNodeType.String,
+                Value = "value",
+                Parent = ContextMenuNode
+            };
+            ContextMenuNode.Children.Add(child);
+            ContextMenuNode.IsExpanded = true;
+            OnTreeChanged?.Invoke();
+        }
+        CloseContextMenu();
+    }
+
+    [JSInvokable]
+    public async Task HandleGlobalShortcut(string action)
+    {
+        switch (action)
+        {
+            case "Save":
+                await SaveJsonFile();
+                break;
+            case "Copy":
+                await ExecuteCopy();
+                break;
+            case "Paste":
+                await ExecutePaste();
+                break;
+            case "Delete":
+                ExecuteDelete();
+                break;
+        }
+    }
+
+    private void ExecuteDelete()
+    {
+        if (MultiSelectedNodes.Count > 1)
+        {
+            foreach (var n in MultiSelectedNodes)
+            {
+                if (n.Parent != null)
+                {
+                    n.Parent.Children.Remove(n);
+                }
+            }
+            MultiSelectedNodes.Clear();
+            if (SelectedNode != null && !FlattenTree(RootNode).Contains(SelectedNode))
+            {
+                SelectedNode = null;
+            }
+            OnTreeChanged?.Invoke();
+        }
+        else if (SelectedNode != null && SelectedNode.Parent != null)
+        {
+            SelectedNode.Parent.Children.Remove(SelectedNode);
+            MultiSelectedNodes.Remove(SelectedNode);
+            SelectedNode = null;
+            OnTreeChanged?.Invoke();
+        }
+    }
+
+    private async Task ExecuteCopy()
+    {
+        string jsonStr = "";
+        if (MultiSelectedNodes.Count > 1)
+        {
+            var wrapper = new JsonNodeModel { Type = JsonNodeType.Object };
+            foreach (var n in MultiSelectedNodes)
+            {
+                var copy = n.Clone();
+                if (string.IsNullOrEmpty(copy.Key)) copy.Key = $"Item_{Guid.NewGuid().ToString("N")[..4]}";
+                wrapper.Children.Add(copy);
+            }
+            jsonStr = GenerateJsonString(wrapper);
+        }
+        else if (SelectedNode != null)
+        {
+            jsonStr = GenerateJsonString(SelectedNode);
+        }
+
+        if (!string.IsNullOrEmpty(jsonStr))
+        {
+            await JSRuntime.InvokeVoidAsync("clipboardInterop.writeText", jsonStr);
+        }
+    }
+
+    private async Task ExecutePaste()
+    {
+        var targetNode = SelectedNode ?? RootNode;
+        var jsonStr = await JSRuntime.InvokeAsync<string>("clipboardInterop.readText");
+        
+        if (string.IsNullOrWhiteSpace(jsonStr)) return;
+        
+        try
+        {
+            var doc = JsonDocument.Parse(jsonStr);
+            var parsedNode = ParseJsonElement("PastedNode", doc.RootElement);
+            
+            if (targetNode.Type != JsonNodeType.Object && targetNode.Type != JsonNodeType.Array)
+            {
+                targetNode.Type = JsonNodeType.Object;
+            }
+            
+            if (parsedNode.Type == JsonNodeType.Object || parsedNode.Type == JsonNodeType.Array)
+            {
+                // Unwrap parsed nodes directly as children preserving consistency with multi-node copy
+                var childrenToPaste = parsedNode.Children.ToList();
+                foreach (var child in childrenToPaste)
+                {
+                    child.Parent = targetNode;
+                    targetNode.Children.Add(child);
+                }
+            }
+            else
+            {
+                parsedNode.Parent = targetNode;
+                targetNode.Children.Add(parsedNode);
+            }
+            
+            targetNode.IsExpanded = true;
+            OnTreeChanged?.Invoke();
+        }
+        catch (Exception)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "剪贴板内容不是有效的 JSON！");
+        }
+    }
+
+    private void ContextMenuDeleteNode() { ExecuteDelete(); CloseContextMenu(); }
+    private void ContextMenuBatchDelete() { ExecuteDelete(); CloseContextMenu(); }
+    private async Task ContextMenuCopy() { await ExecuteCopy(); CloseContextMenu(); }
+    private async Task ContextMenuPaste() { await ExecutePaste(); CloseContextMenu(); }
+
+    protected override void OnInitialized()
+    {
+        _lastSavedJson = GenerateJsonString(RootNode);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var dotNetRef = DotNetObjectReference.Create(this);
+            await JSRuntime.InvokeVoidAsync("panzoom.init", "main-canvas", dotNetRef);
+        }
+    }
+
+    private async Task CreateNewJson()
+    {
+        var currentJson = GenerateJsonString(RootNode);
+        if (currentJson != _lastSavedJson)
+        {
+            bool wantToSave = await JSRuntime.InvokeAsync<bool>("confirm", "当前文件有未保存的修改。是否先保存？\n(点击[确定]进行保存，点击[取消]则直接放弃修改并新建)");
+            if (wantToSave)
+            {
+                await SaveJsonFile();
+                if (GenerateJsonString(RootNode) != _lastSavedJson)
+                {
+                    // User canceled the save dialog
+                    return;
+                }
+            }
+        }
+        
+        RootNode = new JsonNodeModel 
+        { 
+            Key = "Root", 
+            Type = JsonNodeType.Object 
+        };
+        _lastSavedJson = GenerateJsonString(RootNode);
+        StateHasChanged();
+    }
+
+    private void OnComponentInserted(JsonNodeModel component)
+    {
+        var targetNode = SelectedNode ?? RootNode;
+        
+        if (targetNode.Type != JsonNodeType.Object && targetNode.Type != JsonNodeType.Array)
+        {
+            targetNode.Type = JsonNodeType.Object;
+        }
+        
+        component.Parent = targetNode;
+        targetNode.Children.Add(component);
+        targetNode.IsExpanded = true;
+        
+        OnTreeChanged?.Invoke();
+    }
+
+    private async Task LoadJsonFile()
+    {
+        var path = await FileService.ProvideOpenFilePathAsync();
+        if (string.IsNullOrEmpty(path)) return;
+
+        try
+        {
+            var json = await FileService.ReadTextAsync(path);
+            var doc = JsonDocument.Parse(json);
+            RootNode = ParseJsonElement("Root", doc.RootElement);
+            _lastSavedJson = GenerateJsonString(RootNode);
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Failed to parse JSON:\n\n{ex.Message}");
+        }
+    }
+
+    private async Task SaveJsonFile()
+    {
+        var path = await FileService.ProvideSaveFilePathAsync();
+        if (string.IsNullOrEmpty(path)) return;
+
+        var jsonStr = GenerateJsonString(RootNode);
+        await FileService.WriteTextAsync(path, jsonStr);
+        _lastSavedJson = jsonStr;
+    }
+
+    private async Task SaveAsComponent()
+    {
+        JsonNodeModel clone;
+        string defaultName = "NewComponent";
+
+        if (MultiSelectedNodes.Count > 1)
+        {
+            var wrapper = new JsonNodeModel { Type = JsonNodeType.Object };
+            foreach (var n in MultiSelectedNodes)
+            {
+                var childClone = n.Clone();
+                if (string.IsNullOrEmpty(childClone.Key)) childClone.Key = $"Item_{Guid.NewGuid().ToString("N")[..4]}";
+                wrapper.Children.Add(childClone);
+            }
+            clone = wrapper;
+        }
+        else
+        {
+            var targetNode = SelectedNode ?? RootNode;
+            defaultName = string.IsNullOrEmpty(targetNode.Key) || targetNode.Key == "Root" ? "NewComponent" : targetNode.Key;
+            clone = targetNode.Clone();
+        }
+
+        var name = await JSRuntime.InvokeAsync<string>("prompt", "Enter component name:", defaultName);
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            var existingNames = await ComponentLibraryService.GetComponentNamesAsync();
+            if (existingNames.Contains(name))
+            {
+                bool overwrite = await JSRuntime.InvokeAsync<bool>("confirm", $"组件库中已存在名为 '{name}' 的组件，是否覆盖？\n(点击[确定]覆盖，点击[取消]中止保存)");
+                if (!overwrite) return;
+            }
+
+            clone.Parent = null;
+            await ComponentLibraryService.SaveComponentAsync(name, clone);
+            
+            if (_library != null) 
+            {
+                await _library.RefreshAsync();
+            }
+        }
+    }
+
+    private JsonNodeModel ParseJsonElement(string key, JsonElement element)
+    {
+        var node = new JsonNodeModel { Key = key };
+        
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                node.Type = JsonNodeType.Object;
+                foreach (var prop in element.EnumerateObject())
+                {
+                    var child = ParseJsonElement(prop.Name, prop.Value);
+                    child.Parent = node;
+                    node.Children.Add(child);
+                }
+                break;
+            case JsonValueKind.Array:
+                node.Type = JsonNodeType.Array;
+                foreach (var item in element.EnumerateArray())
+                {
+                    var child = ParseJsonElement("", item);
+                    child.Parent = node;
+                    node.Children.Add(child);
+                }
+                break;
+            case JsonValueKind.String:
+                node.Type = JsonNodeType.String;
+                node.Value = element.GetString() ?? "";
+                break;
+            case JsonValueKind.Number:
+                node.Type = JsonNodeType.Number;
+                node.Value = element.GetRawText();
+                break;
+            case JsonValueKind.True:
+                node.Type = JsonNodeType.Boolean;
+                node.Value = "true";
+                break;
+            case JsonValueKind.False:
+                node.Type = JsonNodeType.Boolean;
+                node.Value = "false";
+                break;
+            case JsonValueKind.Null:
+                node.Type = JsonNodeType.Null;
+                node.Value = "null";
+                break;
+        }
+        return node;
+    }
+
+    private string GenerateJsonString(JsonNodeModel node)
+    {
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        using var stream = new System.IO.MemoryStream();
+        using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
+        
+        WriteJsonNode(node, writer);
+        
+        writer.Flush();
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private void WriteJsonNode(JsonNodeModel node, Utf8JsonWriter writer)
+    {
+        switch (node.Type)
+        {
+            case JsonNodeType.Object:
+                writer.WriteStartObject();
+                foreach (var child in node.Children)
+                {
+                    writer.WritePropertyName(child.Key);
+                    WriteJsonNode(child, writer);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonNodeType.Array:
+                writer.WriteStartArray();
+                foreach (var child in node.Children)
+                {
+                    WriteJsonNode(child, writer);
+                }
+                writer.WriteEndArray();
+                break;
+            case JsonNodeType.String:
+                writer.WriteStringValue(node.Value);
+                break;
+            case JsonNodeType.Number:
+                writer.WriteRawValue(node.Value);
+                break;
+            case JsonNodeType.Boolean:
+                writer.WriteBooleanValue(node.Value?.ToLower() == "true");
+                break;
+            case JsonNodeType.Null:
+                writer.WriteNullValue();
+                break;
+        }
+    }
+}

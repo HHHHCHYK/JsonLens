@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JsonLens</title>
+    <base href="/" />
+    <link href="css/app.css" rel="stylesheet" />
+</head>
+<body>
+    <div id="app">Loading JsonLens...</div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">🗙</a>
+    </div>
+    
+    <script src="_framework/blazor.webview.js"></script>
+    <script src="js/panzoom.js"></script>
+    <script>
+        window.clipboardInterop = {
+            readText: async function () {
+                try {
+                    return await navigator.clipboard.readText();
+                } catch (err) {
+                    return prompt("由于权限限制无法自动读取剪贴板。\n请在此处手动粘贴你需要导入的文本：");
+                }
+            },
+            writeText: async function (text) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                } catch (err) {
+                    const textArea = document.createElement("textarea");
+                    textArea.value = text;
+                    document.body.appendChild(textArea);
+                    textArea.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(textArea);
+                }
+            }
+        };
+    </script>
+</body>
+</html>

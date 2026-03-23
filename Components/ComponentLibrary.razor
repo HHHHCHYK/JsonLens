@@ -1,0 +1,71 @@
+@using JsonLens.Models
+@using JsonLens.Services
+@inject IComponentLibraryService LibraryService
+
+<div class="library-container">
+    <div class="library-toolbar">
+        <button class="btn" @onclick="LoadComponents">⟳ Refresh</button>
+    </div>
+    
+    <div class="library-list">
+        @if (ComponentNames == null)
+        {
+            <div class="empty-state">Loading...</div>
+        }
+        else if (!ComponentNames.Any())
+        {
+            <div class="empty-state">No templates saved.</div>
+        }
+        else
+        {
+            @foreach (var name in ComponentNames)
+            {
+                <div class="library-item" style="display: flex; align-items: center; justify-content: space-between;">
+                    <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px;">@name</span>
+                    <div style="flex-shrink: 0; display: flex; gap: 4px;">
+                        <button class="btn-icon" @onclick="() => InsertComponent(name)" title="Insert at Root">➕</button>
+                        <button class="btn-icon btn-delete" @onclick="() => DeleteComponent(name)" title="Delete">🗑</button>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public EventCallback<JsonNodeModel> OnInsertRequested { get; set; }
+
+    private List<string>? ComponentNames;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadComponents();
+    }
+
+    public async Task RefreshAsync()
+    {
+        await LoadComponents();
+        StateHasChanged();
+    }
+
+    private async Task LoadComponents()
+    {
+        ComponentNames = await LibraryService.GetComponentNamesAsync();
+    }
+
+    private async Task DeleteComponent(string name)
+    {
+        await LibraryService.DeleteComponentAsync(name);
+        await LoadComponents();
+    }
+
+    private async Task InsertComponent(string name)
+    {
+        var node = await LibraryService.LoadComponentAsync(name);
+        if (node != null && OnInsertRequested.HasDelegate)
+        {
+            await OnInsertRequested.InvokeAsync(node);
+        }
+    }
+}
