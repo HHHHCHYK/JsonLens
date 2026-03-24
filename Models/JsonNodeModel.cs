@@ -16,7 +16,12 @@ namespace JsonLens.Models
 
     public class JsonNodeModel : INotifyPropertyChanged
     {
-        public string Id { get; } = Guid.NewGuid().ToString("N");
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public bool IsGhost { get; set; } = false;
+        public bool IsInvalidDrop { get; set; } = false;
+        
+        public bool IsComment { get; set; } = false;
+        public bool IsOrphanContainer { get; set; } = false;
         
         private string _key = string.Empty;
         private string _value = string.Empty;
@@ -62,10 +67,14 @@ namespace JsonLens.Models
         {
             var clone = new JsonNodeModel
             {
+                Id = Guid.NewGuid().ToString("N"),
                 Key = this.Key,
                 Value = this.Value,
                 Type = this.Type,
-                IsExpanded = this.IsExpanded
+                IsExpanded = true,
+                IsGhost = this.IsGhost,
+                IsComment = this.IsComment,
+                IsOrphanContainer = this.IsOrphanContainer
             };
 
             foreach (var child in Children)

@@ -4,6 +4,7 @@
 @inject JsonLens.Services.IFileService FileService
 @inject JsonLens.Services.IComponentLibraryService ComponentLibraryService
 @inject IJSRuntime JSRuntime
+@inject JsonLens.Services.CommentService CommentService
 
 <div class="app-container" @onclick="CloseContextMenu">
     <div class="sidebar">
@@ -27,11 +28,14 @@
     @if (IsContextMenuVisible && ContextMenuNode != null)
     {
         <div class="custom-context-menu" style="position: fixed; left: @(ContextMenuX)px; top: @(ContextMenuY)px; z-index: 1000; background: #2d2d30; border: 1px solid #3e3e42; box-shadow: 2px 2px 5px rgba(0,0,0,0.5); padding: 5px 0; border-radius: 4px; min-width: 150px;" @onclick:stopPropagation>
-            @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array)
+            @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array || ContextMenuNode.Children.Any())
             {
                 <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuToggleExpand" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">@(ContextMenuNode.IsExpanded ? "Collapse Node" : "Expand Node")</div>
             }
-            <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuAddChild" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">New Child Node</div>
+            @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array)
+            {
+                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuAddChild" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">New Child Node</div>
+            }
             
             @if (MultiSelectedNodes.Count > 1 && MultiSelectedNodes.Contains(ContextMenuNode))
             {
@@ -42,7 +46,13 @@
             {
                 <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuCopy" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">Copy Node</div>
                 <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuPaste" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">Paste Here</div>
-                @if (ContextMenuNode.Parent != null)
+                
+                @if (!ContextMenuNode.IsComment && !ContextMenuNode.IsOrphanContainer)
+                {
+                    <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #4caf50;" @onclick="ContextMenuAddComment" onmouseover="this.style.background='#2e7d32'" onmouseout="this.style.background='transparent'">Add Comment Node</div>
+                }
+
+                @if (ContextMenuNode.Parent != null && !ContextMenuNode.IsOrphanContainer)
                 {
                     <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #f48771;" @onclick="ContextMenuDeleteNode" onmouseover="this.style.background='#8a2a2a'" onmouseout="this.style.background='transparent'">Delete Node</div>
                 }
@@ -65,6 +75,9 @@
     
     public JsonNodeModel? SelectedNode { get; private set; }
     public HashSet<JsonNodeModel> MultiSelectedNodes { get; private set; } = new();
+    
+    // Drag & Drop State
+    public JsonNodeModel? GhostNode { get; private set; }
 
     // Context Menu State
     public JsonNodeModel? ContextMenuNode { get; private set; }
@@ -104,6 +117,95 @@
         return list;
     }
 
+    [JSInvokable]
+    public void UpdateGhostNode(string dragId, string parentId, string? insertBeforeId)
+    {
+        var flat = FlattenTree(RootNode);
+        var draggedNode = flat.FirstOrDefault(n => n.Id == dragId);
+        var parentNode = flat.FirstOrDefault(n => n.Id == parentId);
+        if (draggedNode == null || parentNode == null) return;
+
+        if (GhostNode == null)
+        {
+            GhostNode = draggedNode.Clone();
+            GhostNode.Id = "__GHOST__";
+            GhostNode.IsGhost = true;
+        }
+
+        if (GhostNode.Parent != null) GhostNode.Parent.Children.Remove(GhostNode);
+        
+        GhostNode.Parent = parentNode;
+        GhostNode.IsInvalidDrop = (parentNode.Type != JsonNodeType.Object && parentNode.Type != JsonNodeType.Array && !GhostNode.IsComment) || parentNode.IsOrphanContainer;
+
+        if (string.IsNullOrEmpty(insertBeforeId))
+        {
+            parentNode.Children.Add(GhostNode);
+        }
+        else
+        {
+            var sibling = parentNode.Children.FirstOrDefault(n => n.Id == insertBeforeId);
+            if (sibling != null)
+            {
+                int idx = parentNode.Children.IndexOf(sibling);
+                parentNode.Children.Insert(idx, GhostNode);
+            }
+            else
+            {
+                parentNode.Children.Add(GhostNode);
+            }
+        }
+        parentNode.IsExpanded = true;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void CompleteNodeDrag(string dragId)
+    {
+        if (GhostNode != null && GhostNode.Parent != null)
+        {
+            if (GhostNode.IsInvalidDrop)
+            {
+                CancelNodeDrag();
+                return;
+            }
+
+            var draggedNode = FlattenTree(RootNode).FirstOrDefault(n => n.Id == dragId);
+            if (draggedNode != null && draggedNode != RootNode)
+            {
+                if (draggedNode.Parent != null)
+                    draggedNode.Parent.Children.Remove(draggedNode);
+
+                var newParent = GhostNode.Parent;
+                int idx = newParent.Children.IndexOf(GhostNode);
+                
+                draggedNode.Parent = newParent;
+                newParent.Children.Insert(idx, draggedNode);
+
+                // Meta auto-update trigger if dragging a comment out
+                if (draggedNode.IsComment && !draggedNode.IsOrphanContainer && !string.IsNullOrEmpty(_currentFilePath))
+                {
+                    _ = CommentService.SaveCommentMetaAsync(_currentFilePath, RootNode);
+                }
+            }
+            
+            if (GhostNode.Parent != null) GhostNode.Parent.Children.Remove(GhostNode);
+            GhostNode = null;
+        }
+        
+        OnTreeChanged?.Invoke();
+    }
+
+    [JSInvokable]
+    public void CancelNodeDrag()
+    {
+        if (GhostNode != null)
+        {
+            if (GhostNode.Parent != null) GhostNode.Parent.Children.Remove(GhostNode);
+            GhostNode = null;
+            StateHasChanged();
+        }
+    }
+
     public void SelectNode(JsonNodeModel node)
     {
         SelectedNode = node;
@@ -133,7 +235,7 @@
 
     private void ContextMenuToggleExpand()
     {
-        if (ContextMenuNode != null && (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array))
+        if (ContextMenuNode != null && (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array || ContextMenuNode.Children.Any()))
         {
             ContextMenuNode.IsExpanded = !ContextMenuNode.IsExpanded;
             OnTreeChanged?.Invoke();
@@ -222,11 +324,11 @@
                 if (string.IsNullOrEmpty(copy.Key)) copy.Key = $"Item_{Guid.NewGuid().ToString("N")[..4]}";
                 wrapper.Children.Add(copy);
             }
-            jsonStr = GenerateJsonString(wrapper);
+            jsonStr = GenerateJsonString(wrapper, isForClipboard: true);
         }
         else if (SelectedNode != null)
         {
-            jsonStr = GenerateJsonString(SelectedNode);
+            jsonStr = GenerateJsonString(SelectedNode, isForClipboard: true);
         }
 
         if (!string.IsNullOrEmpty(jsonStr))
@@ -247,7 +349,12 @@
             var doc = JsonDocument.Parse(jsonStr);
             var parsedNode = ParseJsonElement("PastedNode", doc.RootElement);
             
-            if (targetNode.Type != JsonNodeType.Object && targetNode.Type != JsonNodeType.Array)
+            bool isPayloadOnlyComments = parsedNode.IsComment || 
+                                         ((parsedNode.Type == JsonNodeType.Object || parsedNode.Type == JsonNodeType.Array) && 
+                                           parsedNode.Children.Count > 0 && 
+                                           parsedNode.Children.All(c => c.IsComment));
+            
+            if (!isPayloadOnlyComments && targetNode.Type != JsonNodeType.Object && targetNode.Type != JsonNodeType.Array)
             {
                 targetNode.Type = JsonNodeType.Object;
             }
@@ -281,6 +388,26 @@
     private void ContextMenuBatchDelete() { ExecuteDelete(); CloseContextMenu(); }
     private async Task ContextMenuCopy() { await ExecuteCopy(); CloseContextMenu(); }
     private async Task ContextMenuPaste() { await ExecutePaste(); CloseContextMenu(); }
+
+    private void ContextMenuAddComment()
+    {
+        if (ContextMenuNode == null) return;
+
+        var commentNode = new JsonNodeModel
+        {
+            Type = JsonNodeType.String,
+            Key = "// Comment",
+            Value = "Put your comment here...",
+            IsComment = true
+        };
+        
+        commentNode.Parent = ContextMenuNode;
+        ContextMenuNode.Children.Insert(0, commentNode);
+        ContextMenuNode.IsExpanded = true;
+        
+        OnTreeChanged?.Invoke();
+        CloseContextMenu();
+    }
 
     protected override void OnInitialized()
     {
@@ -338,6 +465,8 @@
         OnTreeChanged?.Invoke();
     }
 
+    private string _currentFilePath = string.Empty;
+
     private async Task LoadJsonFile()
     {
         var path = await FileService.ProvideOpenFilePathAsync();
@@ -348,6 +477,14 @@
             var json = await FileService.ReadTextAsync(path);
             var doc = JsonDocument.Parse(json);
             RootNode = ParseJsonElement("Root", doc.RootElement);
+            _currentFilePath = path;
+            
+            var comments = await CommentService.LoadLatestCommentMetaAsync(path);
+            if (comments != null && comments.Count > 0)
+            {
+                CommentService.ReattachComments(RootNode, comments);
+            }
+
             _lastSavedJson = GenerateJsonString(RootNode);
         }
         catch (Exception ex)
@@ -364,6 +501,9 @@
         var jsonStr = GenerateJsonString(RootNode);
         await FileService.WriteTextAsync(path, jsonStr);
         _lastSavedJson = jsonStr;
+        _currentFilePath = path;
+
+        await CommentService.SaveCommentMetaAsync(path, RootNode);
     }
 
     private async Task SaveAsComponent()
@@ -416,6 +556,15 @@
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
+                if (element.TryGetProperty("__is_jsonlens_comment__", out var cmtMarker) && cmtMarker.GetBoolean())
+                {
+                    node.Type = JsonNodeType.String;
+                    node.IsComment = true;
+                    node.Key = "// Comment";
+                    node.Value = element.TryGetProperty("text", out var textProp) ? (textProp.GetString() ?? "") : "";
+                    break;
+                }
+
                 node.Type = JsonNodeType.Object;
                 foreach (var prop in element.EnumerateObject())
                 {
@@ -457,36 +606,48 @@
         return node;
     }
 
-    private string GenerateJsonString(JsonNodeModel node)
+    private string GenerateJsonString(JsonNodeModel node, bool isForClipboard = false)
     {
         var options = new JsonSerializerOptions { WriteIndented = true };
         using var stream = new System.IO.MemoryStream();
         using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
         
-        WriteJsonNode(node, writer);
+        WriteJsonNode(node, writer, isForClipboard);
         
         writer.Flush();
         return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private void WriteJsonNode(JsonNodeModel node, Utf8JsonWriter writer)
+    private void WriteJsonNode(JsonNodeModel node, Utf8JsonWriter writer, bool isForClipboard = false)
     {
+        if (node.IsGhost || node.IsOrphanContainer) return;
+        if (node.IsComment && !isForClipboard) return;
+
+        if (node.IsComment && isForClipboard)
+        {
+            writer.WriteStartObject();
+            writer.WriteBoolean("__is_jsonlens_comment__", true);
+            writer.WriteString("text", node.Value);
+            writer.WriteEndObject();
+            return;
+        }
+
         switch (node.Type)
         {
             case JsonNodeType.Object:
                 writer.WriteStartObject();
-                foreach (var child in node.Children)
+                foreach (var child in node.Children.Where(c => !c.IsGhost && !c.IsOrphanContainer && (!c.IsComment || isForClipboard)))
                 {
                     writer.WritePropertyName(child.Key);
-                    WriteJsonNode(child, writer);
+                    WriteJsonNode(child, writer, isForClipboard);
                 }
                 writer.WriteEndObject();
                 break;
             case JsonNodeType.Array:
                 writer.WriteStartArray();
-                foreach (var child in node.Children)
+                foreach (var child in node.Children.Where(c => !c.IsGhost && !c.IsOrphanContainer && (!c.IsComment || isForClipboard)))
                 {
-                    WriteJsonNode(child, writer);
+                    WriteJsonNode(child, writer, isForClipboard);
                 }
                 writer.WriteEndArray();
                 break;

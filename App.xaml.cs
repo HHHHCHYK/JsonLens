@@ -15,6 +15,7 @@ namespace JsonLens
             
             services.AddSingleton<JsonLens.Services.IFileService, JsonLens.Services.FileService>();
             services.AddSingleton<JsonLens.Services.IComponentLibraryService, JsonLens.Services.ComponentLibraryService>();
+            services.AddSingleton<JsonLens.Services.CommentService>();
 
             ServiceProvider = services.BuildServiceProvider();
 
