@@ -63,23 +63,24 @@ namespace JsonLens.Models
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
 
-        public JsonNodeModel Clone()
+        public JsonNodeModel Clone(bool preserveIds = false)
         {
             var clone = new JsonNodeModel
             {
-                Id = Guid.NewGuid().ToString("N"),
+                Id = preserveIds ? this.Id : Guid.NewGuid().ToString("N"),
                 Key = this.Key,
                 Value = this.Value,
                 Type = this.Type,
-                IsExpanded = true,
+                IsExpanded = this.IsExpanded,
                 IsGhost = this.IsGhost,
+                IsInvalidDrop = this.IsInvalidDrop,
                 IsComment = this.IsComment,
                 IsOrphanContainer = this.IsOrphanContainer
             };
 
             foreach (var child in Children)
             {
-                var childClone = child.Clone();
+                var childClone = child.Clone(preserveIds);
                 childClone.Parent = clone;
                 clone.Children.Add(childClone);
             }

@@ -2,19 +2,19 @@
 @implements IDisposable
 
 <div class="tree-node @(Node.IsGhost ? (Node.IsInvalidDrop ? "ghost-node-invalid" : "ghost-node") : "") @(Node.IsComment ? "comment-node" : "") @(Node.IsOrphanContainer ? "orphan-container" : "")" data-node-id="@Node.Id">
-    <div class="node-content type-@Node.Type.ToString().ToLower() @(Node.Children.Any() && Node.IsExpanded ? "has-children" : "")">
-        <div class="node-inner" @oncontextmenu="HandleContextMenu" @oncontextmenu:preventDefault="true" style="@(IsMultiSelected ? "box-shadow: inset 0 0 0 1px #ffeb3b; background-color: rgba(255, 235, 59, 0.15); border-radius: 4px;" : (IsSelected ? "box-shadow: inset 0 0 0 1px #007acc; background-color: rgba(0, 122, 204, 0.1); border-radius: 4px;" : ""))">
-            <div class="node-handle" @onclick="HandleFocus" style="cursor: grab; user-select: none; color: #888; padding: 0 5px; font-size: 16px;">⠿</div>
+    <div class="node-content type-@Node.Type.ToString().ToLower() @(Node.Children.Any() && Node.IsExpanded ? "has-children" : "") @(IsMultiSelected ? "is-multi-selected" : "") @(IsSelected ? "is-selected" : "")">
+        <div class="node-inner" @oncontextmenu="HandleContextMenu" @oncontextmenu:preventDefault="true">
+            <div class="node-handle" @onclick="HandleFocus">⠿</div>
             
             <div class="auto-size-input key-wrapper" data-value="@(string.IsNullOrEmpty(Node.Key) ? "key" : Node.Key)">
-                <input type="text" class="node-key-input" @bind="Node.Key" @bind:event="oninput" @onclick:stopPropagation @onfocus="HandleFocus" placeholder="key" readonly="@Node.IsComment" />
+                <input type="text" class="node-key-input" @bind="Node.Key" @bind:event="oninput" @onclick:stopPropagation @onfocus="BeginEdit" @onblur="CommitChange" placeholder="key" readonly="@Node.IsComment" />
             </div>
             
             @if (Node.Type != JsonNodeType.Object && Node.Type != JsonNodeType.Array)
             {
                 <div class="node-colon">:</div>
                 <div class="auto-size-input" data-value="@(string.IsNullOrEmpty(Node.Value) ? "value" : Node.Value)">
-                    <input type="text" class="node-value-input" @bind="Node.Value" @bind:event="oninput" @onclick:stopPropagation @onfocus="HandleFocus" placeholder="value" />
+                    <input type="text" class="node-value-input" @bind="Node.Value" @bind:event="oninput" @onclick:stopPropagation @onfocus="BeginEdit" @onblur="CommitChange" placeholder="value" />
                 </div>
             }
             else if (!Node.IsExpanded)
@@ -27,7 +27,7 @@
             
             @if (!Node.IsComment && !Node.IsOrphanContainer)
             {
-                <select class="node-type-select" @bind="Node.Type" @bind:event="onchange" @onclick:stopPropagation @onfocus="HandleFocus">
+                <select class="node-type-select" value="@Node.Type" @onclick:stopPropagation @onfocus="BeginEdit" @onchange="HandleTypeChanged">
                     @foreach (JsonNodeType type in Enum.GetValues(typeof(JsonNodeType)))
                     {
                         <option value="@type">@type</option>
@@ -88,5 +88,25 @@
     {
         HandleFocus();
         MainApp?.OpenContextMenu(Node, e.ClientX, e.ClientY);
+    }
+
+    private void CommitChange()
+    {
+        MainApp?.CommitNodeEdit(Node.Id);
+    }
+
+    private void BeginEdit()
+    {
+        HandleFocus();
+        MainApp?.BeginNodeEdit();
+    }
+
+    private void HandleTypeChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<JsonNodeType>(e.Value?.ToString(), out var nextType))
+        {
+            Node.Type = nextType;
+            CommitChange();
+        }
     }
 }

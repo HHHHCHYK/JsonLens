@@ -7,54 +7,114 @@
 @inject JsonLens.Services.CommentService CommentService
 
 <div class="app-container" @onclick="CloseContextMenu">
-    <div class="sidebar">
-        <div class="sidebar-header">JsonLens Components</div>
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-eyebrow">Template Library</div>
+            <div class="sidebar-title">JsonLens</div>
+            <div class="sidebar-description">保存常用 JSON 结构模板，并快速插入到当前焦点节点。</div>
+        </div>
+        <div class="sidebar-meta">
+            <div class="meta-card">
+                <span class="meta-label">当前结构</span>
+                <strong>@VisibleNodeCount 个节点</strong>
+            </div>
+            <div class="meta-card">
+                <span class="meta-label">选择状态</span>
+                <strong>@SelectionLabel</strong>
+            </div>
+        </div>
         <ComponentLibrary OnInsertRequested="OnComponentInserted" @ref="_library" />
-    </div>
-    <div class="main-canvas" id="main-canvas">
-        <div class="global-toolbar" style="position: absolute; top: 10px; right: 20px; z-index: 100; display: flex; gap: 10px;">
-            <button class="btn" @onclick="CreateNewJson">📄 New JSON</button>
-            <button class="btn" @onclick="LoadJsonFile">📂 Open JSON</button>
-            <button class="btn" @onclick="SaveJsonFile">💾 Save JSON</button>
-            <button class="btn" @onclick="SaveAsComponent" title="Save the focused node (or root) to Library">📌 Save Component</button>
+    </aside>
+
+    <main class="main-canvas" id="main-canvas">
+        <div class="canvas-shell">
+            <header class="canvas-header">
+                <div class="canvas-heading">
+                    <div class="canvas-eyebrow">Visual JSON Workspace</div>
+                    <h1>以更清晰的方式编辑复杂数据</h1>
+                    <p>无极画布、结构树和组件模板保持在同一视野内，减少上下文切换。</p>
+                </div>
+
+                <div class="canvas-status">
+                    <div class="status-pill">@SaveStateLabel</div>
+                    <div class="status-pill">Root: @RootNode.Type</div>
+                </div>
+            </header>
+
+            <div class="global-toolbar">
+                <button class="btn" @onclick="CreateNewJson">New JSON</button>
+                <button class="btn" @onclick="LoadJsonFile">Open</button>
+                <button class="btn btn-primary" @onclick="SaveJsonFile">Save</button>
+                <button class="btn btn-secondary" @onclick="SaveAsComponent" title="Save the focused node (or root) to Library">Save Component</button>
+                <button class="btn btn-ghost" @onclick="AddChildToSelection" title="Tab">Add Child</button>
+                <button class="btn btn-ghost" @onclick="AddSiblingAfterSelection" title="Enter">Add Sibling</button>
+                <button class="btn btn-ghost" @onclick="ToggleExpandSelection" title="Alt+Left / Alt+Right">Toggle Branch</button>
+                <button class="btn btn-ghost" @onclick="UndoAsync" disabled="@(!CanUndo)" title="Ctrl+Z">Undo</button>
+                <button class="btn btn-ghost" @onclick="RedoAsync" disabled="@(!CanRedo)" title="Ctrl+Y / Ctrl+Shift+Z">Redo</button>
+                <button class="btn btn-ghost" @onclick="IndentSelectionAsync" title="Shift+Tab">Indent</button>
+                <button class="btn btn-ghost" @onclick="OutdentSelectionAsync" title="Shift+Backspace">Outdent</button>
+                <button class="btn btn-ghost" @onclick="CenterSelectionAsync" title="Focus selected node">Center</button>
+                <button class="btn btn-ghost" @onclick="ResetViewportAsync" title="Reset canvas view">Reset View</button>
+            </div>
+
+            <section class="workspace-panel">
+                <div class="workspace-hint">
+                    <span>右键拖动画布，滚轮缩放；`Tab` 新增子节点，`Enter` 新增兄弟节点，`Shift + Tab / Shift + Backspace` 调整层级，`Alt + 方向键` 收展与重排，`Ctrl + Z / Y` 撤销重做。</span>
+                </div>
+                <div class="json-environment">
+                    <CascadingValue Value="this">
+                        <JsonNodeView Node="RootNode" />
+                    </CascadingValue>
+                </div>
+            </section>
         </div>
-        <div class="json-environment">
-            <CascadingValue Value="this">
-                <JsonNodeView Node="RootNode" />
-            </CascadingValue>
-        </div>
-    </div>
+    </main>
 
     @if (IsContextMenuVisible && ContextMenuNode != null)
     {
-        <div class="custom-context-menu" style="position: fixed; left: @(ContextMenuX)px; top: @(ContextMenuY)px; z-index: 1000; background: #2d2d30; border: 1px solid #3e3e42; box-shadow: 2px 2px 5px rgba(0,0,0,0.5); padding: 5px 0; border-radius: 4px; min-width: 150px;" @onclick:stopPropagation>
+        <div class="custom-context-menu" style="left: @(ContextMenuX)px; top: @(ContextMenuY)px;" @onclick:stopPropagation>
             @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array || ContextMenuNode.Children.Any())
             {
-                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuToggleExpand" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">@(ContextMenuNode.IsExpanded ? "Collapse Node" : "Expand Node")</div>
+                <div class="menu-item" @onclick="ContextMenuToggleExpand">@(ContextMenuNode.IsExpanded ? "Collapse Node" : "Expand Node")</div>
+                <div class="menu-item" @onclick="ContextMenuExpandSubtree">Expand Subtree</div>
+                <div class="menu-item" @onclick="ContextMenuCollapseSubtree">Collapse Subtree</div>
             }
             @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array)
             {
-                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuAddChild" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">New Child Node</div>
+                <div class="menu-item" @onclick="ContextMenuAddChild">New Child Node</div>
             }
             
             @if (MultiSelectedNodes.Count > 1 && MultiSelectedNodes.Contains(ContextMenuNode))
             {
-                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuCopy" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">Copy Selected (@MultiSelectedNodes.Count)</div>
-                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #f48771;" @onclick="ContextMenuBatchDelete" onmouseover="this.style.background='#8a2a2a'" onmouseout="this.style.background='transparent'">Delete Selected (@MultiSelectedNodes.Count)</div>
+                <div class="menu-item" @onclick="ContextMenuCopy">Copy Selected (@MultiSelectedNodes.Count)</div>
+                <div class="menu-item" @onclick="IndentSelectionAsync">Indent Selected</div>
+                <div class="menu-item" @onclick="OutdentSelectionAsync">Outdent Selected</div>
+                <div class="menu-item menu-item-danger" @onclick="ContextMenuBatchDelete">Delete Selected (@MultiSelectedNodes.Count)</div>
             }
             else
             {
-                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuCopy" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">Copy Node</div>
-                <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #ccc;" @onclick="ContextMenuPaste" onmouseover="this.style.background='#007acc'" onmouseout="this.style.background='transparent'">Paste Here</div>
+                @if (ContextMenuNode.Parent != null)
+                {
+                    <div class="menu-item" @onclick="ContextMenuAddSibling">New Sibling Node</div>
+                    <div class="menu-item" @onclick="ContextMenuDuplicateNode">Duplicate Node</div>
+                    <div class="menu-item" @onclick="IndentSelectionAsync">Indent Node</div>
+                    <div class="menu-item" @onclick="OutdentSelectionAsync">Outdent Node</div>
+                    <div class="menu-item" @onclick="ContextMenuMoveNodeUp">Move Up</div>
+                    <div class="menu-item" @onclick="ContextMenuMoveNodeDown">Move Down</div>
+                }
+
+                <div class="menu-item" @onclick="ContextMenuCopy">Copy Node</div>
+                <div class="menu-item" @onclick="ContextMenuPaste">Paste Here</div>
+                <div class="menu-item" @onclick="ContextMenuCenterNode">Center View Here</div>
                 
                 @if (!ContextMenuNode.IsComment && !ContextMenuNode.IsOrphanContainer)
                 {
-                    <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #4caf50;" @onclick="ContextMenuAddComment" onmouseover="this.style.background='#2e7d32'" onmouseout="this.style.background='transparent'">Add Comment Node</div>
+                    <div class="menu-item menu-item-accent" @onclick="ContextMenuAddComment">Add Comment Node</div>
                 }
 
                 @if (ContextMenuNode.Parent != null && !ContextMenuNode.IsOrphanContainer)
                 {
-                    <div class="menu-item" style="padding: 6px 15px; cursor: pointer; color: #f48771;" @onclick="ContextMenuDeleteNode" onmouseover="this.style.background='#8a2a2a'" onmouseout="this.style.background='transparent'">Delete Node</div>
+                    <div class="menu-item menu-item-danger" @onclick="ContextMenuDeleteNode">Delete Node</div>
                 }
             }
         </div>
@@ -70,6 +130,10 @@
 
     private ComponentLibrary? _library;
     private string _lastSavedJson = "";
+    private readonly List<EditorSnapshot> _undoStack = new();
+    private readonly List<EditorSnapshot> _redoStack = new();
+    private string? _lastCommittedSnapshotJson;
+    private EditorSnapshot? _pendingEditSnapshot;
     
     public event Action? OnTreeChanged;
     
@@ -84,10 +148,23 @@
     public double ContextMenuX { get; private set; }
     public double ContextMenuY { get; private set; }
     public bool IsContextMenuVisible => ContextMenuNode != null;
+    private int VisibleNodeCount => FlattenTree(RootNode).Count(n => !n.IsGhost);
+    private string SelectionLabel => MultiSelectedNodes.Count > 1
+        ? $"{MultiSelectedNodes.Count} selected"
+        : SelectedNode?.Key is { Length: > 0 } key
+            ? key
+            : "Root focused";
+    private string SaveStateLabel => GenerateJsonString(RootNode) == _lastSavedJson ? "Saved" : "Unsaved changes";
+    private JsonNodeModel ActiveNode => SelectedNode ?? ContextMenuNode ?? RootNode;
+    private bool CanUndo => _undoStack.Count > 0;
+    private bool CanRedo => _redoStack.Count > 0;
+
+    private sealed record EditorSnapshot(JsonNodeModel Tree, string? SelectedNodeId, List<string> MultiSelectedNodeIds);
 
     [JSInvokable]
     public void SetMultiSelection(string[] nodeIds)
     {
+        _pendingEditSnapshot = null;
         MultiSelectedNodes.Clear();
         SelectedNode = null;
         
@@ -115,6 +192,179 @@
         }
         Traverse(RootNode);
         return list;
+    }
+
+    private EditorSnapshot CaptureSnapshot()
+    {
+        return new EditorSnapshot(
+            RootNode.Clone(preserveIds: true),
+            SelectedNode?.Id,
+            MultiSelectedNodes.Select(n => n.Id).ToList());
+    }
+
+    private void PushUndoSnapshot(EditorSnapshot snapshot)
+    {
+        var snapshotJson = GenerateJsonString(snapshot.Tree);
+        if (snapshotJson == _lastCommittedSnapshotJson)
+        {
+            return;
+        }
+
+        _undoStack.Add(snapshot);
+        _redoStack.Clear();
+        _lastCommittedSnapshotJson = snapshotJson;
+    }
+
+    private void RestoreSnapshot(EditorSnapshot snapshot)
+    {
+        RootNode = snapshot.Tree.Clone(preserveIds: true);
+        RootNode.Parent = null;
+
+        var flat = FlattenTree(RootNode);
+        SelectedNode = flat.FirstOrDefault(n => n.Id == snapshot.SelectedNodeId);
+        MultiSelectedNodes = flat.Where(n => snapshot.MultiSelectedNodeIds.Contains(n.Id)).ToHashSet();
+        ContextMenuNode = null;
+        GhostNode = null;
+        _lastCommittedSnapshotJson = GenerateJsonString(RootNode);
+        OnTreeChanged?.Invoke();
+        StateHasChanged();
+    }
+
+    private async Task UndoAsync()
+    {
+        if (_undoStack.Count == 0)
+        {
+            return;
+        }
+
+        var current = CaptureSnapshot();
+        _redoStack.Add(current);
+        var snapshot = _undoStack[^1];
+        _undoStack.RemoveAt(_undoStack.Count - 1);
+        RestoreSnapshot(snapshot);
+        await CenterSelectionAsync();
+    }
+
+    private async Task RedoAsync()
+    {
+        if (_redoStack.Count == 0)
+        {
+            return;
+        }
+
+        var current = CaptureSnapshot();
+        _undoStack.Add(current);
+        var snapshot = _redoStack[^1];
+        _redoStack.RemoveAt(_redoStack.Count - 1);
+        RestoreSnapshot(snapshot);
+        await CenterSelectionAsync();
+    }
+
+    private void NotifyTreeChanged(bool recordUndo = false)
+    {
+        if (recordUndo)
+        {
+            PushUndoSnapshot(CaptureSnapshot());
+        }
+
+        OnTreeChanged?.Invoke();
+    }
+
+    public void BeginNodeEdit()
+    {
+        _pendingEditSnapshot ??= CaptureSnapshot();
+    }
+
+    public void CommitNodeEdit(string nodeId)
+    {
+        var snapshot = CaptureSnapshot();
+        var beforeSnapshot = _pendingEditSnapshot;
+        _pendingEditSnapshot = null;
+
+        var currentJson = GenerateJsonString(snapshot.Tree);
+        var beforeJson = beforeSnapshot is null ? null : GenerateJsonString(beforeSnapshot.Tree);
+
+        if (beforeSnapshot == null || currentJson == beforeJson)
+        {
+            return;
+        }
+
+        PushUndoSnapshot(beforeSnapshot);
+        _lastCommittedSnapshotJson = currentJson;
+        OnTreeChanged?.Invoke();
+    }
+
+    private JsonNodeModel? GetAdjacentVisibleNode(int offset)
+    {
+        var ordered = new List<JsonNodeModel>();
+
+        void TraverseVisible(JsonNodeModel node)
+        {
+            ordered.Add(node);
+            if (node.IsExpanded)
+            {
+                foreach (var child in node.Children.Where(c => !c.IsGhost))
+                {
+                    TraverseVisible(child);
+                }
+            }
+        }
+
+        TraverseVisible(RootNode);
+        var current = ActiveNode;
+        var index = ordered.IndexOf(current);
+        if (index < 0)
+        {
+            return RootNode;
+        }
+
+        var nextIndex = Math.Clamp(index + offset, 0, ordered.Count - 1);
+        return ordered[nextIndex];
+    }
+
+    private async Task NavigateSelectionAsync(int offset)
+    {
+        var next = GetAdjacentVisibleNode(offset);
+        if (next == null)
+        {
+            return;
+        }
+
+        SelectNode(next);
+        NotifyTreeChanged();
+        await CenterNodeAsync(next);
+    }
+
+    private async Task NavigateToParentAsync()
+    {
+        if (ActiveNode.Parent == null)
+        {
+            return;
+        }
+
+        SelectNode(ActiveNode.Parent);
+        NotifyTreeChanged();
+        await CenterNodeAsync(ActiveNode.Parent);
+    }
+
+    private async Task NavigateToChildAsync()
+    {
+        var node = ActiveNode;
+        if (!node.Children.Any())
+        {
+            return;
+        }
+
+        node.IsExpanded = true;
+        var child = node.Children.FirstOrDefault(c => !c.IsGhost);
+        if (child == null)
+        {
+            return;
+        }
+
+        SelectNode(child);
+        NotifyTreeChanged();
+        await CenterNodeAsync(child);
     }
 
     [JSInvokable]
@@ -161,6 +411,7 @@
     [JSInvokable]
     public void CompleteNodeDrag(string dragId)
     {
+        PushUndoSnapshot(CaptureSnapshot());
         if (GhostNode != null && GhostNode.Parent != null)
         {
             if (GhostNode.IsInvalidDrop)
@@ -208,7 +459,9 @@
 
     public void SelectNode(JsonNodeModel node)
     {
+        _pendingEditSnapshot = null;
         SelectedNode = node;
+        MultiSelectedNodes.RemoveWhere(n => n != node);
     }
 
     public void OpenContextMenu(JsonNodeModel node, double x, double y)
@@ -237,30 +490,292 @@
     {
         if (ContextMenuNode != null && (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array || ContextMenuNode.Children.Any()))
         {
+            PushUndoSnapshot(CaptureSnapshot());
             ContextMenuNode.IsExpanded = !ContextMenuNode.IsExpanded;
             OnTreeChanged?.Invoke();
         }
         CloseContextMenu();
     }
 
+    private void SetBranchExpanded(JsonNodeModel node, bool isExpanded)
+    {
+        node.IsExpanded = isExpanded;
+        foreach (var child in node.Children)
+        {
+            SetBranchExpanded(child, isExpanded);
+        }
+    }
+
+    private void ContextMenuExpandSubtree()
+    {
+        if (ContextMenuNode != null)
+        {
+            PushUndoSnapshot(CaptureSnapshot());
+            SetBranchExpanded(ContextMenuNode, true);
+            OnTreeChanged?.Invoke();
+        }
+        CloseContextMenu();
+    }
+
+    private void ContextMenuCollapseSubtree()
+    {
+        if (ContextMenuNode != null)
+        {
+            PushUndoSnapshot(CaptureSnapshot());
+            SetBranchExpanded(ContextMenuNode, false);
+            ContextMenuNode.IsExpanded = true;
+            OnTreeChanged?.Invoke();
+        }
+        CloseContextMenu();
+    }
+
+    private JsonNodeModel CreateChildNode(JsonNodeModel parent)
+    {
+        if (parent.Type != JsonNodeType.Object && parent.Type != JsonNodeType.Array)
+        {
+            parent.Type = JsonNodeType.Object;
+            parent.Value = string.Empty;
+        }
+
+        return new JsonNodeModel
+        {
+            Key = parent.Type == JsonNodeType.Array ? string.Empty : "newKey",
+            Type = JsonNodeType.String,
+            Value = "value",
+            Parent = parent
+        };
+    }
+
+    private JsonNodeModel CreateSiblingNode(JsonNodeModel node)
+    {
+        var parent = node.Parent ?? RootNode;
+        return new JsonNodeModel
+        {
+            Key = parent.Type == JsonNodeType.Array ? string.Empty : "newKey",
+            Type = JsonNodeType.String,
+            Value = "value",
+            Parent = parent
+        };
+    }
+
+    private bool MoveNode(JsonNodeModel node, int offset)
+    {
+        if (node.Parent == null)
+        {
+            return false;
+        }
+
+        var siblings = node.Parent.Children;
+        var currentIndex = siblings.IndexOf(node);
+        if (currentIndex < 0)
+        {
+            return false;
+        }
+
+        var targetIndex = currentIndex + offset;
+        if (targetIndex < 0 || targetIndex >= siblings.Count)
+        {
+            return false;
+        }
+
+        siblings.Move(currentIndex, targetIndex);
+        return true;
+    }
+
+    private async Task CenterNodeAsync(JsonNodeModel? node)
+    {
+        if (node == null)
+        {
+            return;
+        }
+
+        await JSRuntime.InvokeVoidAsync("panzoom.centerNode", "main-canvas", node.Id);
+    }
+
+    private async Task FocusNodeEditorAsync(JsonNodeModel? node)
+    {
+        if (node == null)
+        {
+            return;
+        }
+
+        await JSRuntime.InvokeVoidAsync("panzoom.focusNodeEditor", "main-canvas", node.Id);
+    }
+
+    private async Task CenterSelectionAsync()
+    {
+        await CenterNodeAsync(ActiveNode);
+    }
+
+    private async Task ResetViewportAsync()
+    {
+        await JSRuntime.InvokeVoidAsync("panzoom.resetView", "main-canvas");
+    }
+
+    private async Task AddChildToSelection()
+    {
+        var parent = ActiveNode;
+        PushUndoSnapshot(CaptureSnapshot());
+        var child = CreateChildNode(parent);
+        parent.Children.Add(child);
+        parent.IsExpanded = true;
+        SelectedNode = child;
+        MultiSelectedNodes.Clear();
+        OnTreeChanged?.Invoke();
+        await CenterNodeAsync(child);
+        await FocusNodeEditorAsync(child);
+    }
+
+    private async Task AddSiblingAfterSelection()
+    {
+        var node = ActiveNode;
+        if (node.Parent == null)
+        {
+            await AddChildToSelection();
+            return;
+        }
+
+        PushUndoSnapshot(CaptureSnapshot());
+        var sibling = CreateSiblingNode(node);
+        var index = node.Parent.Children.IndexOf(node);
+        node.Parent.Children.Insert(index + 1, sibling);
+        SelectedNode = sibling;
+        MultiSelectedNodes.Clear();
+        OnTreeChanged?.Invoke();
+        await CenterNodeAsync(sibling);
+        await FocusNodeEditorAsync(sibling);
+    }
+
+    private List<JsonNodeModel> GetSelectionRoots()
+    {
+        if (MultiSelectedNodes.Count <= 1)
+        {
+            return new List<JsonNodeModel> { ActiveNode };
+        }
+
+        return MultiSelectedNodes
+            .Where(node => node.Parent != null)
+            .Where(node => !MultiSelectedNodes.Contains(node.Parent!))
+            .OrderBy(node => node.Parent!.Children.IndexOf(node))
+            .ToList();
+    }
+
+    private bool IndentNode(JsonNodeModel node)
+    {
+        if (node.Parent == null)
+        {
+            return false;
+        }
+
+        var siblings = node.Parent.Children;
+        var index = siblings.IndexOf(node);
+        if (index <= 0)
+        {
+            return false;
+        }
+
+        var newParent = siblings[index - 1];
+        if (newParent.Type != JsonNodeType.Object && newParent.Type != JsonNodeType.Array)
+        {
+            newParent.Type = JsonNodeType.Object;
+            newParent.Value = string.Empty;
+        }
+
+        siblings.RemoveAt(index);
+        node.Parent = newParent;
+        newParent.Children.Add(node);
+        newParent.IsExpanded = true;
+        return true;
+    }
+
+    private bool OutdentNode(JsonNodeModel node)
+    {
+        if (node.Parent?.Parent == null)
+        {
+            return false;
+        }
+
+        var parent = node.Parent;
+        var grandParent = parent.Parent;
+        var parentIndex = grandParent.Children.IndexOf(parent);
+
+        parent.Children.Remove(node);
+        node.Parent = grandParent;
+        grandParent.Children.Insert(parentIndex + 1, node);
+        return true;
+    }
+
+    private async Task IndentSelectionAsync()
+    {
+        var roots = GetSelectionRoots();
+        if (!roots.Any())
+        {
+            return;
+        }
+
+        PushUndoSnapshot(CaptureSnapshot());
+        var changed = false;
+        foreach (var node in roots)
+        {
+            changed |= IndentNode(node);
+        }
+
+        if (!changed)
+        {
+            return;
+        }
+
+        OnTreeChanged?.Invoke();
+        await CenterSelectionAsync();
+    }
+
+    private async Task OutdentSelectionAsync()
+    {
+        var roots = GetSelectionRoots();
+        if (!roots.Any())
+        {
+            return;
+        }
+
+        PushUndoSnapshot(CaptureSnapshot());
+        var changed = false;
+        foreach (var node in roots)
+        {
+            changed |= OutdentNode(node);
+        }
+
+        if (!changed)
+        {
+            return;
+        }
+
+        OnTreeChanged?.Invoke();
+        await CenterSelectionAsync();
+    }
+
+    private void ToggleExpandSelection()
+    {
+        var node = ActiveNode;
+        if (node.Type == JsonNodeType.Object || node.Type == JsonNodeType.Array || node.Children.Any())
+        {
+            PushUndoSnapshot(CaptureSnapshot());
+            node.IsExpanded = !node.IsExpanded;
+            OnTreeChanged?.Invoke();
+        }
+    }
+
     private void ContextMenuAddChild()
     {
         if (ContextMenuNode != null)
         {
-            if (ContextMenuNode.Type != JsonNodeType.Object && ContextMenuNode.Type != JsonNodeType.Array)
-            {
-                ContextMenuNode.Type = JsonNodeType.Object;
-            }
-            var child = new JsonNodeModel 
-            { 
-                Key = ContextMenuNode.Type == JsonNodeType.Array ? "" : "newKey", 
-                Type = JsonNodeType.String,
-                Value = "value",
-                Parent = ContextMenuNode
-            };
+            PushUndoSnapshot(CaptureSnapshot());
+            var child = CreateChildNode(ContextMenuNode);
             ContextMenuNode.Children.Add(child);
             ContextMenuNode.IsExpanded = true;
+            SelectedNode = child;
+            MultiSelectedNodes.Clear();
             OnTreeChanged?.Invoke();
+            _ = FocusNodeEditorAsync(child);
         }
         CloseContextMenu();
     }
@@ -282,6 +797,74 @@
             case "Delete":
                 ExecuteDelete();
                 break;
+            case "AddChild":
+                await AddChildToSelection();
+                break;
+            case "AddSibling":
+                await AddSiblingAfterSelection();
+                break;
+            case "ToggleExpand":
+                ToggleExpandSelection();
+                break;
+            case "Expand":
+                PushUndoSnapshot(CaptureSnapshot());
+                ActiveNode.IsExpanded = true;
+                OnTreeChanged?.Invoke();
+                break;
+            case "Collapse":
+                if (ActiveNode != RootNode)
+                {
+                    PushUndoSnapshot(CaptureSnapshot());
+                    ActiveNode.IsExpanded = false;
+                    OnTreeChanged?.Invoke();
+                }
+                break;
+            case "MoveUp":
+                PushUndoSnapshot(CaptureSnapshot());
+                if (MoveNode(ActiveNode, -1))
+                {
+                    OnTreeChanged?.Invoke();
+                    await CenterNodeAsync(ActiveNode);
+                }
+                break;
+            case "MoveDown":
+                PushUndoSnapshot(CaptureSnapshot());
+                if (MoveNode(ActiveNode, 1))
+                {
+                    OnTreeChanged?.Invoke();
+                    await CenterNodeAsync(ActiveNode);
+                }
+                break;
+            case "Indent":
+                await IndentSelectionAsync();
+                break;
+            case "Outdent":
+                await OutdentSelectionAsync();
+                break;
+            case "Undo":
+                await UndoAsync();
+                break;
+            case "Redo":
+                await RedoAsync();
+                break;
+            case "NavigateUp":
+                await NavigateSelectionAsync(-1);
+                break;
+            case "NavigateDown":
+                await NavigateSelectionAsync(1);
+                break;
+            case "NavigateLeft":
+                await NavigateToParentAsync();
+                break;
+            case "NavigateRight":
+                await NavigateToChildAsync();
+                break;
+            case "Center":
+                await CenterSelectionAsync();
+                break;
+            case "ResetView":
+                await ResetViewportAsync();
+                break;
         }
     }
 
@@ -289,6 +872,7 @@
     {
         if (MultiSelectedNodes.Count > 1)
         {
+            PushUndoSnapshot(CaptureSnapshot());
             foreach (var n in MultiSelectedNodes)
             {
                 if (n.Parent != null)
@@ -305,6 +889,7 @@
         }
         else if (SelectedNode != null && SelectedNode.Parent != null)
         {
+            PushUndoSnapshot(CaptureSnapshot());
             SelectedNode.Parent.Children.Remove(SelectedNode);
             MultiSelectedNodes.Remove(SelectedNode);
             SelectedNode = null;
@@ -346,6 +931,7 @@
         
         try
         {
+            PushUndoSnapshot(CaptureSnapshot());
             var doc = JsonDocument.Parse(jsonStr);
             var parsedNode = ParseJsonElement("PastedNode", doc.RootElement);
             
@@ -388,11 +974,32 @@
     private void ContextMenuBatchDelete() { ExecuteDelete(); CloseContextMenu(); }
     private async Task ContextMenuCopy() { await ExecuteCopy(); CloseContextMenu(); }
     private async Task ContextMenuPaste() { await ExecutePaste(); CloseContextMenu(); }
+    private async Task ContextMenuAddSibling() { await AddSiblingAfterSelection(); CloseContextMenu(); }
+    private async Task ContextMenuDuplicateNode()
+    {
+        if (ContextMenuNode?.Parent != null)
+        {
+            PushUndoSnapshot(CaptureSnapshot());
+            var clone = ContextMenuNode.Clone();
+            clone.Parent = ContextMenuNode.Parent;
+            var index = ContextMenuNode.Parent.Children.IndexOf(ContextMenuNode);
+            ContextMenuNode.Parent.Children.Insert(index + 1, clone);
+            SelectedNode = clone;
+            MultiSelectedNodes.Clear();
+            OnTreeChanged?.Invoke();
+            await CenterNodeAsync(clone);
+        }
+        CloseContextMenu();
+    }
+    private async Task ContextMenuMoveNodeUp() { if (ContextMenuNode != null) { PushUndoSnapshot(CaptureSnapshot()); if (MoveNode(ContextMenuNode, -1)) { OnTreeChanged?.Invoke(); await CenterNodeAsync(ContextMenuNode); } } CloseContextMenu(); }
+    private async Task ContextMenuMoveNodeDown() { if (ContextMenuNode != null) { PushUndoSnapshot(CaptureSnapshot()); if (MoveNode(ContextMenuNode, 1)) { OnTreeChanged?.Invoke(); await CenterNodeAsync(ContextMenuNode); } } CloseContextMenu(); }
+    private async Task ContextMenuCenterNode() { await CenterNodeAsync(ContextMenuNode); CloseContextMenu(); }
 
     private void ContextMenuAddComment()
     {
         if (ContextMenuNode == null) return;
 
+        PushUndoSnapshot(CaptureSnapshot());
         var commentNode = new JsonNodeModel
         {
             Type = JsonNodeType.String,
@@ -412,6 +1019,7 @@
     protected override void OnInitialized()
     {
         _lastSavedJson = GenerateJsonString(RootNode);
+        _lastCommittedSnapshotJson = GenerateJsonString(RootNode);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -445,12 +1053,17 @@
             Key = "Root", 
             Type = JsonNodeType.Object 
         };
+        _undoStack.Clear();
+        _redoStack.Clear();
+        _pendingEditSnapshot = null;
         _lastSavedJson = GenerateJsonString(RootNode);
+        _lastCommittedSnapshotJson = GenerateJsonString(RootNode);
         StateHasChanged();
     }
 
     private void OnComponentInserted(JsonNodeModel component)
     {
+        PushUndoSnapshot(CaptureSnapshot());
         var targetNode = SelectedNode ?? RootNode;
         
         if (targetNode.Type != JsonNodeType.Object && targetNode.Type != JsonNodeType.Array)
@@ -478,6 +1091,9 @@
             var doc = JsonDocument.Parse(json);
             RootNode = ParseJsonElement("Root", doc.RootElement);
             _currentFilePath = path;
+            _undoStack.Clear();
+            _redoStack.Clear();
+            _pendingEditSnapshot = null;
             
             var comments = await CommentService.LoadLatestCommentMetaAsync(path);
             if (comments != null && comments.Count > 0)
@@ -486,6 +1102,7 @@
             }
 
             _lastSavedJson = GenerateJsonString(RootNode);
+            _lastCommittedSnapshotJson = GenerateJsonString(RootNode);
         }
         catch (Exception ex)
         {

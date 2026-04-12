@@ -4,7 +4,11 @@
 
 <div class="library-container">
     <div class="library-toolbar">
-        <button class="btn" @onclick="LoadComponents">⟳ Refresh</button>
+        <div>
+            <div class="library-title">Saved Components</div>
+            <div class="library-subtitle">点击插入到当前焦点，删除以清理模板库。</div>
+        </div>
+        <button class="btn btn-ghost" @onclick="LoadComponents">Refresh</button>
     </div>
     
     <div class="library-list">
@@ -20,11 +24,11 @@
         {
             @foreach (var name in ComponentNames)
             {
-                <div class="library-item" style="display: flex; align-items: center; justify-content: space-between;">
-                    <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px;">@name</span>
-                    <div style="flex-shrink: 0; display: flex; gap: 4px;">
-                        <button class="btn-icon" @onclick="() => InsertComponent(name)" title="Insert at Root">➕</button>
-                        <button class="btn-icon btn-delete" @onclick="() => DeleteComponent(name)" title="Delete">🗑</button>
+                <div class="library-item">
+                    <span class="library-item-name">@name</span>
+                    <div class="library-item-actions">
+                        <button class="btn-icon" @onclick="() => InsertComponent(name)" title="Insert at Root">+</button>
+                        <button class="btn-icon btn-delete" @onclick="() => DeleteComponent(name)" title="Delete">x</button>
                     </div>
                 </div>
             }
