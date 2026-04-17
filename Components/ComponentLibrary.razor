@@ -1,24 +1,25 @@
 @using JsonLens.Models
 @using JsonLens.Services
 @inject IComponentLibraryService LibraryService
+@inject ILocalizationService L
 
 <div class="library-container">
     <div class="library-toolbar">
         <div>
-            <div class="library-title">Saved Components</div>
-            <div class="library-subtitle">点击插入到当前焦点，删除以清理模板库。</div>
+            <div class="library-title">@L.T("library.title")</div>
+            <div class="library-subtitle">@L.T("library.subtitle")</div>
         </div>
-        <button class="btn btn-ghost" @onclick="LoadComponents">Refresh</button>
+        <button class="btn btn-ghost" @onclick="LoadComponents">@L.T("library.refresh")</button>
     </div>
     
     <div class="library-list">
         @if (ComponentNames == null)
         {
-            <div class="empty-state">Loading...</div>
+            <div class="empty-state">@L.T("library.loading")</div>
         }
         else if (!ComponentNames.Any())
         {
-            <div class="empty-state">No templates saved.</div>
+            <div class="empty-state">@L.T("library.empty")</div>
         }
         else
         {
@@ -27,8 +28,8 @@
                 <div class="library-item">
                     <span class="library-item-name">@name</span>
                     <div class="library-item-actions">
-                        <button class="btn-icon" @onclick="() => InsertComponent(name)" title="Insert at Root">+</button>
-                        <button class="btn-icon btn-delete" @onclick="() => DeleteComponent(name)" title="Delete">x</button>
+                        <button class="btn-icon" @onclick="() => InsertComponent(name)" title="@L.T("library.insert.title")">+</button>
+                        <button class="btn-icon btn-delete" @onclick="() => DeleteComponent(name)" title="@L.T("library.delete.title")">x</button>
                     </div>
                 </div>
             }

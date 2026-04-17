@@ -12,9 +12,11 @@ namespace JsonLens.Services
     public class CommentService
     {
         private readonly string _metaDirectory;
+        private readonly ILocalizationService _localizationService;
 
-        public CommentService()
+        public CommentService(ILocalizationService localizationService)
         {
+            _localizationService = localizationService;
             _metaDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "meta");
             if (!Directory.Exists(_metaDirectory))
             {
@@ -80,7 +82,7 @@ namespace JsonLens.Services
                     Id = node.Id,
                     CommentText = node.Value,
                     PrimaryPath = currentPath,
-                    ParentKeyName = parent?.Key ?? "Root",
+                    ParentKeyName = parent?.Key ?? string.Empty,
                     AncestorChain = new List<string>(ancestorChain),
                     SiblingsHash = GenerateSiblingsHash(parent),
                     SelfSignature = GenerateNodeSignature(parent),
@@ -176,7 +178,7 @@ namespace JsonLens.Services
                     var commentNode = new JsonNodeModel
                     {
                         Id = string.IsNullOrEmpty(comment.Id) ? Guid.NewGuid().ToString("N") : comment.Id,
-                        Key = "// Comment",
+                        Key = _localizationService.T("defaults.commentKey"),
                         Value = comment.CommentText,
                         Type = JsonNodeType.String,
                         IsComment = true,
@@ -198,8 +200,8 @@ namespace JsonLens.Services
                 {
                     orphanContainer = new JsonNodeModel
                     {
-                        Key = "[!] Unresolved Comments (Orphaned)",
-                        Value = "Some comments could not be reattached due to structural changes.",
+                        Key = _localizationService.T("comments.orphanContainer"),
+                        Value = string.Empty,
                         Type = JsonNodeType.Object,
                         IsOrphanContainer = true,
                         IsExpanded = true
@@ -213,7 +215,7 @@ namespace JsonLens.Services
                     var commentNode = new JsonNodeModel
                     {
                         Id = string.IsNullOrEmpty(orphan.Id) ? Guid.NewGuid().ToString("N") : orphan.Id,
-                        Key = $"// Lost near: {orphan.PrimaryPath}",
+                        Key = $"{_localizationService.T("defaults.commentKey")} {orphan.PrimaryPath}",
                         Value = orphan.CommentText,
                         Type = JsonNodeType.String,
                         IsComment = true,

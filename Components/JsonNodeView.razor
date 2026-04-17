@@ -1,27 +1,28 @@
 @using JsonLens.Models
 @implements IDisposable
+@inject JsonLens.Services.ILocalizationService L
 
 <div class="tree-node @(Node.IsGhost ? (Node.IsInvalidDrop ? "ghost-node-invalid" : "ghost-node") : "") @(Node.IsComment ? "comment-node" : "") @(Node.IsOrphanContainer ? "orphan-container" : "")" data-node-id="@Node.Id">
     <div class="node-content type-@Node.Type.ToString().ToLower() @(Node.Children.Any() && Node.IsExpanded ? "has-children" : "") @(IsMultiSelected ? "is-multi-selected" : "") @(IsSelected ? "is-selected" : "")">
         <div class="node-inner" @oncontextmenu="HandleContextMenu" @oncontextmenu:preventDefault="true">
             <div class="node-handle" @onclick="HandleFocus">⠿</div>
             
-            <div class="auto-size-input key-wrapper" data-value="@(string.IsNullOrEmpty(Node.Key) ? "key" : Node.Key)">
-                <input type="text" class="node-key-input" @bind="Node.Key" @bind:event="oninput" @onclick:stopPropagation @onfocus="BeginEdit" @onblur="CommitChange" placeholder="key" readonly="@Node.IsComment" />
+            <div class="auto-size-input key-wrapper" data-value="@(string.IsNullOrEmpty(Node.Key) ? L.T("editor.placeholder.key") : Node.Key)">
+                <input type="text" class="node-key-input" @bind="Node.Key" @bind:event="oninput" @onclick:stopPropagation @onfocus="BeginEdit" @onblur="CommitChange" placeholder="@L.T("editor.placeholder.key")" readonly="@Node.IsComment" />
             </div>
             
             @if (Node.Type != JsonNodeType.Object && Node.Type != JsonNodeType.Array)
             {
                 <div class="node-colon">:</div>
-                <div class="auto-size-input" data-value="@(string.IsNullOrEmpty(Node.Value) ? "value" : Node.Value)">
-                    <input type="text" class="node-value-input" @bind="Node.Value" @bind:event="oninput" @onclick:stopPropagation @onfocus="BeginEdit" @onblur="CommitChange" placeholder="value" />
+                <div class="auto-size-input" data-value="@(string.IsNullOrEmpty(Node.Value) ? L.T("editor.placeholder.value") : Node.Value)">
+                    <input type="text" class="node-value-input" @bind="Node.Value" @bind:event="oninput" @onclick:stopPropagation @onfocus="BeginEdit" @onblur="CommitChange" placeholder="@L.T("editor.placeholder.value")" />
                 </div>
             }
             else if (!Node.IsExpanded)
             {
                 <div class="node-summary">
-                    @if(Node.Type == JsonNodeType.Object) { <span>{ @Node.Children.Count items }</span> }
-                    else { <span>[ @Node.Children.Count items ]</span> }
+                    @if(Node.Type == JsonNodeType.Object) { <span>{ @L.T("editor.summary.object", Node.Children.Count) }</span> }
+                    else { <span>[ @L.T("editor.summary.array", Node.Children.Count) ]</span> }
                 </div>
             }
             
@@ -30,7 +31,7 @@
                 <select class="node-type-select" value="@Node.Type" @onclick:stopPropagation @onfocus="BeginEdit" @onchange="HandleTypeChanged">
                     @foreach (JsonNodeType type in Enum.GetValues(typeof(JsonNodeType)))
                     {
-                        <option value="@type">@type</option>
+                        <option value="@type">@GetNodeTypeLabel(type)</option>
                     }
                 </select>
             }
@@ -108,5 +109,19 @@
             Node.Type = nextType;
             CommitChange();
         }
+    }
+
+    private string GetNodeTypeLabel(JsonNodeType type)
+    {
+        return type switch
+        {
+            JsonNodeType.Object => L.T("nodeType.object"),
+            JsonNodeType.Array => L.T("nodeType.array"),
+            JsonNodeType.String => L.T("nodeType.string"),
+            JsonNodeType.Number => L.T("nodeType.number"),
+            JsonNodeType.Boolean => L.T("nodeType.boolean"),
+            JsonNodeType.Null => L.T("nodeType.null"),
+            _ => type.ToString()
+        };
     }
 }

@@ -6,7 +6,7 @@ namespace JsonLens
 {
     public partial class App : Application
     {
-        public static IServiceProvider ServiceProvider { get; private set; }
+        public static IServiceProvider ServiceProvider { get; private set; } = null!;
 
         private void Application_Startup(object sender, StartupEventArgs e)
         {
@@ -16,6 +16,8 @@ namespace JsonLens
             services.AddSingleton<JsonLens.Services.IFileService, JsonLens.Services.FileService>();
             services.AddSingleton<JsonLens.Services.IComponentLibraryService, JsonLens.Services.ComponentLibraryService>();
             services.AddSingleton<JsonLens.Services.CommentService>();
+            services.AddSingleton<JsonLens.Services.ISettingsService, JsonLens.Services.SettingsService>();
+            services.AddSingleton<JsonLens.Services.ILocalizationService, JsonLens.Services.LocalizationService>();
 
             ServiceProvider = services.BuildServiceProvider();
 

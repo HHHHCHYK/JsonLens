@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,23 +8,59 @@
     <link href="css/app.css" rel="stylesheet" />
 </head>
 <body>
-    <div id="app">Loading JsonLens...</div>
+    <div id="app" data-i18n-key="static.loading">Loading JsonLens...</div>
 
     <div id="blazor-error-ui">
-        An unhandled error has occurred.
-        <a href="" class="reload">Reload</a>
-        <a class="dismiss">🗙</a>
+        <span data-i18n-key="static.error">An unhandled error has occurred.</span>
+        <a href="" class="reload" data-i18n-key="static.reload">Reload</a>
+        <a class="dismiss" data-i18n-key="static.dismiss">Dismiss</a>
     </div>
     
     <script src="_framework/blazor.webview.js"></script>
     <script src="js/panzoom.js"></script>
     <script>
+        window.jsonLensI18n = {
+            resources: {
+                "zh-CN": {
+                    "static.loading": "正在加载 JsonLens...",
+                    "static.error": "发生了未处理的错误。",
+                    "static.reload": "重新加载",
+                    "static.dismiss": "关闭",
+                    "dialog.clipboardFallback": "由于权限限制无法自动读取剪贴板。\n请在此处手动粘贴要导入的文本："
+                },
+                "en-US": {
+                    "static.loading": "Loading JsonLens...",
+                    "static.error": "An unhandled error has occurred.",
+                    "static.reload": "Reload",
+                    "static.dismiss": "Dismiss",
+                    "dialog.clipboardFallback": "Clipboard access is blocked by permissions.\nPaste the text to import here:"
+                }
+            },
+            currentLanguage: "zh-CN",
+            applyLanguage: function (language) {
+                var resources = this.resources[language] || this.resources["en-US"];
+                this.currentLanguage = language;
+                document.documentElement.lang = language;
+
+                document.querySelectorAll("[data-i18n-key]").forEach(function (element) {
+                    var key = element.getAttribute("data-i18n-key");
+                    if (key && resources[key]) {
+                        element.textContent = resources[key];
+                    }
+                });
+            },
+            t: function (key) {
+                var resources = this.resources[this.currentLanguage] || this.resources["en-US"];
+                return resources[key] || key;
+            }
+        };
+
         window.clipboardInterop = {
             readText: async function () {
                 try {
                     return await navigator.clipboard.readText();
                 } catch (err) {
-                    return prompt("由于权限限制无法自动读取剪贴板。\n请在此处手动粘贴你需要导入的文本：");
+                    return prompt(window.jsonLensI18n.t("dialog.clipboardFallback"));
                 }
             },
             writeText: async function (text) {
@@ -40,6 +76,8 @@
                 }
             }
         };
+
+        window.jsonLensI18n.applyLanguage("zh-CN");
     </script>
 </body>
 </html>

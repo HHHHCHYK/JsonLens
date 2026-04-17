@@ -5,21 +5,22 @@
 @inject JsonLens.Services.IComponentLibraryService ComponentLibraryService
 @inject IJSRuntime JSRuntime
 @inject JsonLens.Services.CommentService CommentService
+@inject JsonLens.Services.ILocalizationService L
 
 <div class="app-container" @onclick="CloseContextMenu">
     <aside class="sidebar">
         <div class="sidebar-header">
-            <div class="sidebar-eyebrow">Template Library</div>
+            <div class="sidebar-eyebrow">@L.T("sidebar.eyebrow")</div>
             <div class="sidebar-title">JsonLens</div>
-            <div class="sidebar-description">保存常用 JSON 结构模板，并快速插入到当前焦点节点。</div>
+            <div class="sidebar-description">@L.T("sidebar.description")</div>
         </div>
         <div class="sidebar-meta">
             <div class="meta-card">
-                <span class="meta-label">当前结构</span>
-                <strong>@VisibleNodeCount 个节点</strong>
+                <span class="meta-label">@L.T("sidebar.currentStructure")</span>
+                <strong>@L.T("sidebar.nodeCount", VisibleNodeCount)</strong>
             </div>
             <div class="meta-card">
-                <span class="meta-label">选择状态</span>
+                <span class="meta-label">@L.T("sidebar.selection")</span>
                 <strong>@SelectionLabel</strong>
             </div>
         </div>
@@ -30,36 +31,43 @@
         <div class="canvas-shell">
             <header class="canvas-header">
                 <div class="canvas-heading">
-                    <div class="canvas-eyebrow">Visual JSON Workspace</div>
-                    <h1>以更清晰的方式编辑复杂数据</h1>
-                    <p>无极画布、结构树和组件模板保持在同一视野内，减少上下文切换。</p>
+                    <div class="canvas-eyebrow">@L.T("canvas.eyebrow")</div>
+                    <h1>@L.T("canvas.title")</h1>
+                    <p>@L.T("canvas.description")</p>
                 </div>
 
                 <div class="canvas-status">
                     <div class="status-pill">@SaveStateLabel</div>
-                    <div class="status-pill">Root: @RootNode.Type</div>
+                    <div class="status-pill">@L.T("canvas.rootType", GetNodeTypeLabel(RootNode.Type))</div>
                 </div>
             </header>
 
             <div class="global-toolbar">
-                <button class="btn" @onclick="CreateNewJson">New JSON</button>
-                <button class="btn" @onclick="LoadJsonFile">Open</button>
-                <button class="btn btn-primary" @onclick="SaveJsonFile">Save</button>
-                <button class="btn btn-secondary" @onclick="SaveAsComponent" title="Save the focused node (or root) to Library">Save Component</button>
-                <button class="btn btn-ghost" @onclick="AddChildToSelection" title="Tab">Add Child</button>
-                <button class="btn btn-ghost" @onclick="AddSiblingAfterSelection" title="Enter">Add Sibling</button>
-                <button class="btn btn-ghost" @onclick="ToggleExpandSelection" title="Alt+Left / Alt+Right">Toggle Branch</button>
-                <button class="btn btn-ghost" @onclick="UndoAsync" disabled="@(!CanUndo)" title="Ctrl+Z">Undo</button>
-                <button class="btn btn-ghost" @onclick="RedoAsync" disabled="@(!CanRedo)" title="Ctrl+Y / Ctrl+Shift+Z">Redo</button>
-                <button class="btn btn-ghost" @onclick="IndentSelectionAsync" title="Shift+Tab">Indent</button>
-                <button class="btn btn-ghost" @onclick="OutdentSelectionAsync" title="Shift+Backspace">Outdent</button>
-                <button class="btn btn-ghost" @onclick="CenterSelectionAsync" title="Focus selected node">Center</button>
-                <button class="btn btn-ghost" @onclick="ResetViewportAsync" title="Reset canvas view">Reset View</button>
+                <button class="btn" @onclick="CreateNewJson">@L.T("toolbar.newJson")</button>
+                <button class="btn" @onclick="LoadJsonFile">@L.T("toolbar.open")</button>
+                <button class="btn btn-primary" @onclick="SaveJsonFile">@L.T("toolbar.save")</button>
+                <button class="btn btn-secondary" @onclick="SaveAsComponent" title="@L.T("toolbar.saveComponent.title")">@L.T("toolbar.saveComponent")</button>
+                <button class="btn btn-ghost" @onclick="AddChildToSelection" title="Tab">@L.T("toolbar.addChild")</button>
+                <button class="btn btn-ghost" @onclick="AddSiblingAfterSelection" title="Enter">@L.T("toolbar.addSibling")</button>
+                <button class="btn btn-ghost" @onclick="ToggleExpandSelection" title="Alt+Left / Alt+Right">@L.T("toolbar.toggleBranch")</button>
+                <button class="btn btn-ghost" @onclick="UndoAsync" disabled="@(!CanUndo)" title="Ctrl+Z">@L.T("toolbar.undo")</button>
+                <button class="btn btn-ghost" @onclick="RedoAsync" disabled="@(!CanRedo)" title="Ctrl+Y / Ctrl+Shift+Z">@L.T("toolbar.redo")</button>
+                <button class="btn btn-ghost" @onclick="IndentSelectionAsync" title="Shift+Tab">@L.T("toolbar.indent")</button>
+                <button class="btn btn-ghost" @onclick="OutdentSelectionAsync" title="Shift+Backspace">@L.T("toolbar.outdent")</button>
+                <button class="btn btn-ghost" @onclick="CenterSelectionAsync" title="@L.T("toolbar.center.title")">@L.T("toolbar.center")</button>
+                <button class="btn btn-ghost" @onclick="ResetViewportAsync" title="@L.T("toolbar.resetView.title")">@L.T("toolbar.resetView")</button>
+                <label class="btn btn-ghost" for="language-select">@L.T("toolbar.language")</label>
+                <select id="language-select" class="node-type-select" value="@L.CurrentLanguage" @onchange="HandleLanguageChanged">
+                    @foreach (var language in L.SupportedLanguages)
+                    {
+                        <option value="@language">@GetLanguageLabel(language)</option>
+                    }
+                </select>
             </div>
 
             <section class="workspace-panel">
                 <div class="workspace-hint">
-                    <span>右键拖动画布，滚轮缩放；`Tab` 新增子节点，`Enter` 新增兄弟节点，`Shift + Tab / Shift + Backspace` 调整层级，`Alt + 方向键` 收展与重排，`Ctrl + Z / Y` 撤销重做。</span>
+                    <span>@L.T("workspace.hint")</span>
                 </div>
                 <div class="json-environment">
                     <CascadingValue Value="this">
@@ -73,58 +81,88 @@
     @if (IsContextMenuVisible && ContextMenuNode != null)
     {
         <div class="custom-context-menu" style="left: @(ContextMenuX)px; top: @(ContextMenuY)px;" @onclick:stopPropagation>
-            @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array || ContextMenuNode.Children.Any())
-            {
-                <div class="menu-item" @onclick="ContextMenuToggleExpand">@(ContextMenuNode.IsExpanded ? "Collapse Node" : "Expand Node")</div>
-                <div class="menu-item" @onclick="ContextMenuExpandSubtree">Expand Subtree</div>
-                <div class="menu-item" @onclick="ContextMenuCollapseSubtree">Collapse Subtree</div>
-            }
             @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array)
             {
-                <div class="menu-item" @onclick="ContextMenuAddChild">New Child Node</div>
+                <div class="menu-item" @onclick="ContextMenuAddChild">
+                    <span>@L.T("context.newChild")</span>
+                    <span class="menu-shortcut">Tab</span>
+                </div>
+            }
+
+            @if (ContextMenuNode.Type == JsonNodeType.Object || ContextMenuNode.Type == JsonNodeType.Array || ContextMenuNode.Children.Any())
+            {
+                <div class="menu-item" @onclick="ContextMenuToggleExpand">
+                    <span>@(ContextMenuNode.IsExpanded ? L.T("context.collapseNode") : L.T("context.expandNode"))</span>
+                    <span class="menu-shortcut">Space</span>
+                </div>
+                <div class="menu-item" @onclick="ContextMenuExpandSubtree">
+                    <span>@L.T("context.expandSubtree")</span>
+                    <span class="menu-shortcut">Alt+Right</span>
+                </div>
+                <div class="menu-item" @onclick="ContextMenuCollapseSubtree">
+                    <span>@L.T("context.collapseSubtree")</span>
+                    <span class="menu-shortcut">Alt+Left</span>
+                </div>
             }
             
             @if (MultiSelectedNodes.Count > 1 && MultiSelectedNodes.Contains(ContextMenuNode))
             {
-                <div class="menu-item" @onclick="ContextMenuCopy">Copy Selected (@MultiSelectedNodes.Count)</div>
-                <div class="menu-item" @onclick="IndentSelectionAsync">Indent Selected</div>
-                <div class="menu-item" @onclick="OutdentSelectionAsync">Outdent Selected</div>
-                <div class="menu-item menu-item-danger" @onclick="ContextMenuBatchDelete">Delete Selected (@MultiSelectedNodes.Count)</div>
+                <div class="menu-item" @onclick="ContextMenuCopy">@L.T("context.copySelected", MultiSelectedNodes.Count)</div>
+                <div class="menu-item" @onclick="IndentSelectionAsync">@L.T("context.indentSelected")</div>
+                <div class="menu-item" @onclick="OutdentSelectionAsync">@L.T("context.outdentSelected")</div>
+                <div class="menu-item menu-item-danger" @onclick="ContextMenuBatchDelete">@L.T("context.deleteSelected", MultiSelectedNodes.Count)</div>
             }
             else
             {
-                @if (ContextMenuNode.Parent != null)
-                {
-                    <div class="menu-item" @onclick="ContextMenuAddSibling">New Sibling Node</div>
-                    <div class="menu-item" @onclick="ContextMenuDuplicateNode">Duplicate Node</div>
-                    <div class="menu-item" @onclick="IndentSelectionAsync">Indent Node</div>
-                    <div class="menu-item" @onclick="OutdentSelectionAsync">Outdent Node</div>
-                    <div class="menu-item" @onclick="ContextMenuMoveNodeUp">Move Up</div>
-                    <div class="menu-item" @onclick="ContextMenuMoveNodeDown">Move Down</div>
-                }
+                <div class="menu-item" @onclick="ContextMenuCopy">
+                    <span>@L.T("context.copyNode")</span>
+                    <span class="menu-shortcut">Ctrl+C</span>
+                </div>
+                <div class="menu-item" @onclick="ContextMenuPaste">
+                    <span>@L.T("context.pasteHere")</span>
+                    <span class="menu-shortcut">Ctrl+V</span>
+                </div>
+                <div class="menu-item" @onclick="ContextMenuCenterNode">
+                    <span>@L.T("context.centerHere")</span>
+                    <span class="menu-shortcut">Ctrl+E</span>
+                </div>
 
-                <div class="menu-item" @onclick="ContextMenuCopy">Copy Node</div>
-                <div class="menu-item" @onclick="ContextMenuPaste">Paste Here</div>
-                <div class="menu-item" @onclick="ContextMenuCenterNode">Center View Here</div>
-                
                 @if (!ContextMenuNode.IsComment && !ContextMenuNode.IsOrphanContainer)
                 {
-                    <div class="menu-item menu-item-accent" @onclick="ContextMenuAddComment">Add Comment Node</div>
+                    <div class="menu-item menu-item-accent" @onclick="ContextMenuAddComment">
+                        <span>@L.T("context.addComment")</span>
+                        <span class="menu-shortcut">@L.T("shortcut.none")</span>
+                    </div>
+                }
+
+                @if (ContextMenuNode.Parent != null)
+                {
+                    <div class="menu-item" @onclick="ContextMenuAddSibling">@L.T("context.newSibling")</div>
+                    <div class="menu-item" @onclick="ContextMenuDuplicateNode">@L.T("context.duplicateNode")</div>
+                    <div class="menu-item" @onclick="IndentSelectionAsync">@L.T("context.indentNode")</div>
+                    <div class="menu-item" @onclick="OutdentSelectionAsync">@L.T("context.outdentNode")</div>
+                    <div class="menu-item" @onclick="ContextMenuMoveNodeUp">@L.T("context.moveUp")</div>
+                    <div class="menu-item" @onclick="ContextMenuMoveNodeDown">@L.T("context.moveDown")</div>
                 }
 
                 @if (ContextMenuNode.Parent != null && !ContextMenuNode.IsOrphanContainer)
                 {
-                    <div class="menu-item menu-item-danger" @onclick="ContextMenuDeleteNode">Delete Node</div>
+                    <div class="menu-item menu-item-danger" @onclick="ContextMenuDeleteNode">@L.T("context.deleteNode")</div>
                 }
             }
         </div>
     }
 </div>
 
+@implements IDisposable
+
 @code {
+    private const string ChineseLanguage = "zh-CN";
+    private const string EnglishLanguage = "en-US";
+
     private JsonNodeModel RootNode = new JsonNodeModel 
     { 
-        Key = "Root", 
+        Key = "",
         Type = JsonNodeType.Object 
     };
 
@@ -150,16 +188,64 @@
     public bool IsContextMenuVisible => ContextMenuNode != null;
     private int VisibleNodeCount => FlattenTree(RootNode).Count(n => !n.IsGhost);
     private string SelectionLabel => MultiSelectedNodes.Count > 1
-        ? $"{MultiSelectedNodes.Count} selected"
+        ? L.T("selection.multiple", MultiSelectedNodes.Count)
         : SelectedNode?.Key is { Length: > 0 } key
             ? key
-            : "Root focused";
-    private string SaveStateLabel => GenerateJsonString(RootNode) == _lastSavedJson ? "Saved" : "Unsaved changes";
+            : L.T("selection.rootFocused");
+    private string SaveStateLabel => GenerateJsonString(RootNode) == _lastSavedJson ? L.T("status.saved") : L.T("status.unsaved");
     private JsonNodeModel ActiveNode => SelectedNode ?? ContextMenuNode ?? RootNode;
     private bool CanUndo => _undoStack.Count > 0;
     private bool CanRedo => _redoStack.Count > 0;
 
     private sealed record EditorSnapshot(JsonNodeModel Tree, string? SelectedNodeId, List<string> MultiSelectedNodeIds);
+
+    private string RootNodeKey => L.T("defaults.rootKey");
+
+    private string GetLanguageLabel(string language)
+    {
+        return language switch
+        {
+            ChineseLanguage => "中文",
+            EnglishLanguage => "English",
+            _ => language
+        };
+    }
+
+    private string GetNodeTypeLabel(JsonNodeType type)
+    {
+        return type switch
+        {
+            JsonNodeType.Object => L.T("nodeType.object"),
+            JsonNodeType.Array => L.T("nodeType.array"),
+            JsonNodeType.String => L.T("nodeType.string"),
+            JsonNodeType.Number => L.T("nodeType.number"),
+            JsonNodeType.Boolean => L.T("nodeType.boolean"),
+            JsonNodeType.Null => L.T("nodeType.null"),
+            _ => type.ToString()
+        };
+    }
+
+    private void HandleLanguageChanged()
+    {
+        if (RootNode.Parent == null)
+        {
+            RootNode.Key = RootNodeKey;
+        }
+
+        _ = JSRuntime.InvokeVoidAsync("jsonLensI18n.applyLanguage", L.CurrentLanguage);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleLanguageChanged(ChangeEventArgs e)
+    {
+        var language = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(language))
+        {
+            return;
+        }
+
+        await L.SetLanguageAsync(language);
+    }
 
     [JSInvokable]
     public void SetMultiSelection(string[] nodeIds)
@@ -539,9 +625,9 @@
 
         return new JsonNodeModel
         {
-            Key = parent.Type == JsonNodeType.Array ? string.Empty : "newKey",
+            Key = parent.Type == JsonNodeType.Array ? string.Empty : L.T("defaults.newKey"),
             Type = JsonNodeType.String,
-            Value = "value",
+            Value = L.T("defaults.newValue"),
             Parent = parent
         };
     }
@@ -551,9 +637,9 @@
         var parent = node.Parent ?? RootNode;
         return new JsonNodeModel
         {
-            Key = parent.Type == JsonNodeType.Array ? string.Empty : "newKey",
+            Key = parent.Type == JsonNodeType.Array ? string.Empty : L.T("defaults.newKey"),
             Type = JsonNodeType.String,
-            Value = "value",
+            Value = L.T("defaults.newValue"),
             Parent = parent
         };
     }
@@ -906,7 +992,7 @@
             foreach (var n in MultiSelectedNodes)
             {
                 var copy = n.Clone();
-                if (string.IsNullOrEmpty(copy.Key)) copy.Key = $"Item_{Guid.NewGuid().ToString("N")[..4]}";
+                if (string.IsNullOrEmpty(copy.Key)) copy.Key = L.T("defaults.copyItem", Guid.NewGuid().ToString("N")[..4]);
                 wrapper.Children.Add(copy);
             }
             jsonStr = GenerateJsonString(wrapper, isForClipboard: true);
@@ -933,7 +1019,7 @@
         {
             PushUndoSnapshot(CaptureSnapshot());
             var doc = JsonDocument.Parse(jsonStr);
-            var parsedNode = ParseJsonElement("PastedNode", doc.RootElement);
+            var parsedNode = ParseJsonElement(L.T("defaults.pastedNode"), doc.RootElement);
             
             bool isPayloadOnlyComments = parsedNode.IsComment || 
                                          ((parsedNode.Type == JsonNodeType.Object || parsedNode.Type == JsonNodeType.Array) && 
@@ -966,7 +1052,7 @@
         }
         catch (Exception)
         {
-            await JSRuntime.InvokeVoidAsync("alert", "剪贴板内容不是有效的 JSON！");
+            await JSRuntime.InvokeVoidAsync("alert", L.T("dialog.invalidClipboardJson"));
         }
     }
 
@@ -1003,8 +1089,8 @@
         var commentNode = new JsonNodeModel
         {
             Type = JsonNodeType.String,
-            Key = "// Comment",
-            Value = "Put your comment here...",
+            Key = L.T("defaults.commentKey"),
+            Value = L.T("defaults.commentValue"),
             IsComment = true
         };
         
@@ -1018,8 +1104,16 @@
 
     protected override void OnInitialized()
     {
+        L.InitializeAsync().GetAwaiter().GetResult();
+        L.LanguageChanged += HandleLanguageChanged;
+        RootNode.Key = RootNodeKey;
         _lastSavedJson = GenerateJsonString(RootNode);
         _lastCommittedSnapshotJson = GenerateJsonString(RootNode);
+    }
+
+    public void Dispose()
+    {
+        L.LanguageChanged -= HandleLanguageChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -1036,7 +1130,7 @@
         var currentJson = GenerateJsonString(RootNode);
         if (currentJson != _lastSavedJson)
         {
-            bool wantToSave = await JSRuntime.InvokeAsync<bool>("confirm", "当前文件有未保存的修改。是否先保存？\n(点击[确定]进行保存，点击[取消]则直接放弃修改并新建)");
+            bool wantToSave = await JSRuntime.InvokeAsync<bool>("confirm", L.T("dialog.unsavedChanges"));
             if (wantToSave)
             {
                 await SaveJsonFile();
@@ -1050,7 +1144,7 @@
         
         RootNode = new JsonNodeModel 
         { 
-            Key = "Root", 
+            Key = RootNodeKey,
             Type = JsonNodeType.Object 
         };
         _undoStack.Clear();
@@ -1089,7 +1183,7 @@
         {
             var json = await FileService.ReadTextAsync(path);
             var doc = JsonDocument.Parse(json);
-            RootNode = ParseJsonElement("Root", doc.RootElement);
+            RootNode = ParseJsonElement(RootNodeKey, doc.RootElement);
             _currentFilePath = path;
             _undoStack.Clear();
             _redoStack.Clear();
@@ -1106,7 +1200,7 @@
         }
         catch (Exception ex)
         {
-            await JSRuntime.InvokeVoidAsync("alert", $"Failed to parse JSON:\n\n{ex.Message}");
+            await JSRuntime.InvokeVoidAsync("alert", L.T("dialog.parseFailed", ex.Message));
         }
     }
 
@@ -1126,7 +1220,7 @@
     private async Task SaveAsComponent()
     {
         JsonNodeModel clone;
-        string defaultName = "NewComponent";
+        string defaultName = L.T("component.defaultName");
 
         if (MultiSelectedNodes.Count > 1)
         {
@@ -1134,7 +1228,7 @@
             foreach (var n in MultiSelectedNodes)
             {
                 var childClone = n.Clone();
-                if (string.IsNullOrEmpty(childClone.Key)) childClone.Key = $"Item_{Guid.NewGuid().ToString("N")[..4]}";
+                if (string.IsNullOrEmpty(childClone.Key)) childClone.Key = L.T("defaults.copyItem", Guid.NewGuid().ToString("N")[..4]);
                 wrapper.Children.Add(childClone);
             }
             clone = wrapper;
@@ -1142,17 +1236,17 @@
         else
         {
             var targetNode = SelectedNode ?? RootNode;
-            defaultName = string.IsNullOrEmpty(targetNode.Key) || targetNode.Key == "Root" ? "NewComponent" : targetNode.Key;
+            defaultName = string.IsNullOrEmpty(targetNode.Key) || targetNode.Key == RootNodeKey ? L.T("component.defaultName") : targetNode.Key;
             clone = targetNode.Clone();
         }
 
-        var name = await JSRuntime.InvokeAsync<string>("prompt", "Enter component name:", defaultName);
+        var name = await JSRuntime.InvokeAsync<string>("prompt", L.T("dialog.componentName"), defaultName);
         if (!string.IsNullOrWhiteSpace(name))
         {
             var existingNames = await ComponentLibraryService.GetComponentNamesAsync();
             if (existingNames.Contains(name))
             {
-                bool overwrite = await JSRuntime.InvokeAsync<bool>("confirm", $"组件库中已存在名为 '{name}' 的组件，是否覆盖？\n(点击[确定]覆盖，点击[取消]中止保存)");
+                bool overwrite = await JSRuntime.InvokeAsync<bool>("confirm", L.T("dialog.componentExists", name));
                 if (!overwrite) return;
             }
 
@@ -1177,7 +1271,7 @@
                 {
                     node.Type = JsonNodeType.String;
                     node.IsComment = true;
-                    node.Key = "// Comment";
+                    node.Key = L.T("defaults.commentKey");
                     node.Value = element.TryGetProperty("text", out var textProp) ? (textProp.GetString() ?? "") : "";
                     break;
                 }

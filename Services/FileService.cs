@@ -6,9 +6,16 @@ namespace JsonLens.Services
 {
     public class FileService : IFileService
     {
-        public Task<string?> ProvideOpenFilePathAsync(string filter = "JSON Files (*.json)|*.json|All Files (*.*)|*.*")
+        private readonly ILocalizationService _localizationService;
+
+        public FileService(ILocalizationService localizationService)
         {
-            var dialog = new OpenFileDialog { Filter = filter };
+            _localizationService = localizationService;
+        }
+
+        public Task<string?> ProvideOpenFilePathAsync(string? filter = null)
+        {
+            var dialog = new OpenFileDialog { Filter = filter ?? _localizationService.T("fileDialog.filter") };
             if (dialog.ShowDialog() == true)
             {
                 return Task.FromResult<string?>(dialog.FileName);
@@ -16,9 +23,9 @@ namespace JsonLens.Services
             return Task.FromResult<string?>(null);
         }
 
-        public Task<string?> ProvideSaveFilePathAsync(string filter = "JSON Files (*.json)|*.json|All Files (*.*)|*.*")
+        public Task<string?> ProvideSaveFilePathAsync(string? filter = null)
         {
-            var dialog = new SaveFileDialog { Filter = filter };
+            var dialog = new SaveFileDialog { Filter = filter ?? _localizationService.T("fileDialog.filter") };
             if (dialog.ShowDialog() == true)
             {
                 return Task.FromResult<string?>(dialog.FileName);

@@ -32,8 +32,12 @@ namespace JsonLens.Services
         public Task<List<string>> GetComponentNamesAsync()
         {
             var files = Directory.GetFiles(_storageDir, "*.json");
-            var names = files.Select(Path.GetFileNameWithoutExtension).ToList();
-            return Task.FromResult(names!);
+            var names = files
+                .Select(Path.GetFileNameWithoutExtension)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Cast<string>()
+                .ToList();
+            return Task.FromResult(names);
         }
 
         public async Task<JsonNodeModel?> LoadComponentAsync(string name)
